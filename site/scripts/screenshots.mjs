@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|errors|keys|names|phone|pin|search|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|keys|names|phone|pin|rings|search|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -283,6 +283,32 @@ if (part('names')) await Promise.all(['cBAF', 'PBAF', 'ncBAF'].map(async (id) =>
   } catch (e) { why.push(e.message.split('\n')[0]); }
   why.push(...p.errs); if (why.length) bad++;
   console.log(`names-${id}`.padEnd(16), why.join(' | ') || 'ok');
+  await p.close();
+}));
+
+// Domain map: the ringed dots are the selected variant's own class, on its own residue.
+if (part('rings')) await Promise.all([
+  ['uncertain, hidden class', 'SMARCA4/p.Arg1192His', { up: 'c-mis', down: 'c-vus' }],
+  ['pathogenic', 'SMARCA4/p.Arg1189Ter', { down: 'c-plp' }],
+  ['pathogenic, ARID1B', 'ARID1B/p.Gln1492Ter', { down: 'c-plp' }],
+].map(async ([name, hash, want]) => {
+  const p = await page(1400, 'light'), why = [];
+  await p.addInitScript(() => localStorage.setItem('stageView', 'cartoon'));
+  try {
+    await p.goto(BASE + '#/cBAF/' + hash);
+    await p.locator('.pop.down.sel').first().waitFor({ timeout: 20000 }); await p.waitForTimeout(2500);
+    const got = await p.evaluate(() => { const g = document.querySelector('.guide').getBoundingClientRect(), mid = g.x + g.width / 2;
+      return [...document.querySelectorAll('.pop.sel')].map((e) => { const h = e.querySelector('.head'), r = h.getBoundingClientRect();
+        return { side: e.classList.contains('up') ? 'up' : 'down', fill: h.getAttribute('fill'), off: Math.abs(r.x + r.width / 2 - mid) }; }); });
+    for (const side of ['up', 'down']) {
+      const s = got.filter((x) => x.side === side);
+      if (s.length !== (want[side] ? 1 : 0)) why.push(`${side}: ${s.length} ringed`);
+      else if (s.length && !s[0].fill.includes(want[side])) why.push(`${side}: ringed dot is ${s[0].fill}`);
+      if (s.some((x) => x.off > 1)) why.push(`${side}: ring is off its residue`);
+    }
+  } catch (e) { why.push(e.message.split('\n')[0]); }
+  why.push(...p.errs); if (why.length) bad++;
+  console.log(`rings: ${name}`.padEnd(24), why.join(' | ') || 'ok');
   await p.close();
 }));
 

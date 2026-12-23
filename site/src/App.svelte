@@ -534,7 +534,7 @@
             .map((f) => `${f.desc} ${f.start}–${f.end}`).join('; ') || '-')
             + `\nUniProt ${gene.uniprot.accession} release entry v${gene.uniprot.entry_version}; InterPro/Pfam where UniProt has none`)} />
       </div>
-      <Lollipop {gene} {tcga} color={colorOf(s.symbol)} selPos={found?.record.pos ?? null} onselect={selectVariant}
+      <Lollipop {gene} {tcga} color={colorOf(s.symbol)} selPos={found?.record.pos ?? null} selKey={found?.record.k ?? null} onselect={selectVariant}
                 awaitMorph={morphSrc?.sym === s.symbol} onready={(api) => (lolli = api)} />
       <VariantList bind:open={listOpen} index={variantIx} hrefFor={variantHref} selected={found?.record.k ?? null} />
 

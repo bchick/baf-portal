@@ -15,7 +15,7 @@
   import { rich } from './device.svelte.js';
   import { classKey, CLASS_ORDER, CLASS_COLOR } from './colors.js';
 
-  let { gene, tcga = null, color = 'var(--accent)', selPos = null, onselect = () => {},
+  let { gene, tcga = null, color = 'var(--accent)', selPos = null, selKey = null, onselect = () => {},
         awaitMorph = false, onready = () => {} } = $props();
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -212,6 +212,15 @@
 
   const visSom = $derived(somBins.filter((e) => e.pos >= x0 - binAa && e.pos <= x1 + binAa));
   const visGerm = $derived(germBins.filter((e) => e.pos >= x0 - binAa && e.pos <= x1 + binAa));
+  // The selected variant, per track. A pin is ringed only when it stands for that
+  // variant: it holds it, at its residue, in its class colour. Otherwise (class
+  // filtered out, or pooled into a neighbour's pin) the variant gets its own ringed
+  // dot, so a ring never sits on another variant's class.
+  const selSom = $derived(selKey ? tcga?.variants.find((v) => v.k === selKey && SHOWN.has(v.cls)) : null);
+  const selGerm = $derived(selKey ? gene.variants.find((v) => v.k === selKey) : null);
+  const ringed = (e, v, cls) => !!v && e.pos === v.pos && cls === (v === selSom ? v.cls : classKey(v)) && e.vs.some((w) => w.k === v.k);
+  const ownSom = $derived(selSom && !somBins.some((e) => ringed(e, selSom, e.cls)) ? selSom : null);
+  const ownGerm = $derived(selGerm && !germBins.some((e) => ringed(e, selGerm, e.worst)) ? selGerm : null);
   const axisTicks = $derived(niceTicks(Math.max(1, x0), Math.min(L, x1), Math.max(3, Math.round(iw / 90))));
   const letters = $derived(pxPerAa >= 9 ? Array.from({ length: Math.ceil(x1) - Math.floor(x0) + 1 }, (_, i) => Math.floor(x0) + i).filter((p) => p >= 1 && p <= L) : []);
 
@@ -345,7 +354,7 @@
       {#each visSom as e (e.key)}
         {@const h = somY(e.n)}
         {@const sx = x(e.pos)}
-        <g class="pop up" class:sel={selPos != null && selPos >= e.from && selPos <= e.to} style:--d="{Math.round((e.pos / L) * 500)}ms">
+        <g class="pop up" class:sel={ringed(e, selSom, e.cls)} style:--d="{Math.round((e.pos / L) * 500)}ms">
           <line x1={sx} x2={sx} y1={Y_BAR - BAR / 2} y2={Y_BAR - BAR / 2 - h} class="stem" />
           <circle cx={sx} cy={Y_BAR - BAR / 2 - h} r={headR(e.n, somMax)} fill={SOM_COLOR[e.cls]} class="head" />
           <circle cx={sx} cy={Y_BAR - BAR / 2 - h} r="9" class="hit" aria-hidden="true"
@@ -357,12 +366,25 @@
       {#each visGerm as e (e.key)}
         {@const h = germY(e.n)}
         {@const sx = x(e.pos)}
-        <g class="pop down" class:sel={selPos != null && selPos >= e.from && selPos <= e.to} style:--d="{Math.round((e.pos / L) * 500) + 120}ms">
+        <g class="pop down" class:sel={ringed(e, selGerm, e.worst)} style:--d="{Math.round((e.pos / L) * 500) + 120}ms">
           <line x1={sx} x2={sx} y1={Y_BAR + BAR / 2} y2={Y_BAR + BAR / 2 + h} class="stem" />
           <circle cx={sx} cy={Y_BAR + BAR / 2 + h} r={headR(e.n, germMax)} fill={CLASS_COLOR[e.worst]} class="head" />
           <circle cx={sx} cy={Y_BAR + BAR / 2 + h} r="9" class="hit" aria-hidden="true"
                   onpointerenter={(ev) => showTip(ev, 'germ', e)} onpointerleave={() => (tip = null)} onclick={() => pick(e)} />
         </g>
+      {/each}
+
+      <!-- the selected variant itself, where no pin stands for it -->
+      {#each [[ownSom, -1], [ownGerm, 1]] as [v, dir]}
+        {#if v}
+          {@const n = dir < 0 ? v.n_pat : 1}
+          {@const y0 = Y_BAR + dir * BAR / 2}
+          {@const y = y0 + dir * (dir < 0 ? somY(n) : germY(n))}
+          <g class="pop own sel" class:up={dir < 0} class:down={dir > 0}>
+            <line x1={x(v.pos)} x2={x(v.pos)} y1={y0} y2={y} class="stem" />
+            <circle cx={x(v.pos)} cy={y} r="4.4" fill={dir < 0 ? SOM_COLOR[v.cls] : CLASS_COLOR[classKey(v)]} class="head" />
+          </g>
+        {/if}
       {/each}
     </g>
 
