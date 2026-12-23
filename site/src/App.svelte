@@ -585,7 +585,7 @@
             {#each topStudies as st (st.id)}
               {@const [l2, h2] = wilson(st.k, st.n)}
               <tr>
-                <td class="ct"><span class="has-tip" use:tip={`${cancerName(st)} · ${st.k} of ${st.n} patients, 95% CI ${pct(l2)}–${pct(h2)}`}>{studyCode(st.id)}</span></td>
+                <th scope="row" class="ct"><span class="has-tip" use:tip={`${cancerName(st)} · ${st.k} of ${st.n} patients, 95% CI ${pct(l2)}–${pct(h2)}`}>{studyCode(st.id)}</span></th>
                 <td class="bar"><span style:width={pct(Math.min(1, st.k / st.n / 0.25))}></span></td>
                 <td class="num">{pct(st.k / st.n)}</td>
                 <td class="num muted">{st.k}/{st.n}</td>
@@ -1004,7 +1004,7 @@
   .freq b { font-size: 26px; letter-spacing: -0.02em; }
   .freq span { font-size: 13px; }
   .studies { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .studies td { padding: 3px 0; }
+  .studies td, .studies th { padding: 3px 0; text-align: left; }
   .studies .ct { width: 56px; font-weight: 600; color: var(--ink-2); font-family: var(--mono); font-size: 12px; }
   .studies .bar span { transform-origin: left; animation: grow 700ms cubic-bezier(.2,.9,.3,1.2) both; }
   .studies tr:nth-child(1) .bar span { animation-delay: 700ms; }
@@ -1029,5 +1029,6 @@
 
   footer { border-top: 1px solid var(--line); padding: 20px clamp(16px, 4vw, 40px) 32px; font-size: 12.5px; color: var(--ink-2); max-width: 1440px; margin: 0 auto; }
   footer p { margin: 4px 0; }
+  footer a, .eyebrow a { text-decoration: underline; text-underline-offset: 2px; }
   .sources { line-height: 1.7; }
 </style>

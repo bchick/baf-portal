@@ -324,15 +324,12 @@
       {/each}
       {#each domains as d, i (d.start + d.name)}
         {@const w = x(d.end + 0.5) - x(d.start - 0.5)}
-        <g class="dom" style:--d="{120 + i * 60}ms" role="button" tabindex="0" aria-label="{d.name} {d.start}–{d.end}. Zoom to domain."
+        {@const shown = [d.short, d.tiny].find((t, k) => w > t.length * 6.4 + 8 - 2 * k)}
+        <g class="dom" style:--d="{120 + i * 60}ms" role="button" tabindex="0" aria-label="{shown && !d.name.split(/[^\w-]+/).includes(shown) ? `${shown}: ` : ''}{d.name} {d.start}–{d.end}. Zoom to domain."
            onclick={(e) => domClick(d, e)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && domClick(d)}
            onpointerenter={(e) => showTip(e, 'dom', d)} onpointerleave={() => (tip = null)}>
           <rect x={x(d.start - 0.5)} y={Y_BAR - BAR / 2} width={Math.max(1, w)} height={BAR} rx="4" fill={color} />
-          {#if w > d.short.length * 6.4 + 8}
-            <text x={x(d.start - 0.5) + w / 2} y={Y_BAR + 4} class="dom-l">{d.short}</text>
-          {:else if w > d.tiny.length * 6.4 + 6}
-            <text x={x(d.start - 0.5) + w / 2} y={Y_BAR + 4} class="dom-l">{d.tiny}</text>
-          {/if}
+          {#if shown}<text x={x(d.start - 0.5) + w / 2} y={Y_BAR + 4} class="dom-l">{shown}</text>{/if}
         </g>
       {/each}
       {#each motifs as m}
@@ -434,7 +431,7 @@
   .grp { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); width: 56px; }
   .chip { cursor: pointer; font-size: 12px; padding: 1px 9px; gap: 5px; transition: opacity 200ms, background 200ms; }
   .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .chip.off { opacity: 0.45; background: transparent; }
+  .chip.off { color: var(--ink-3); background: transparent; border-style: dashed; }
   .chip.off i { background: var(--line-2) !important; }
   .chip .num { color: var(--ink-3); }
 

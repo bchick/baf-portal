@@ -378,9 +378,10 @@
   .cls-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .cls-pill {
     display: inline-block; padding: 3px 12px; border-radius: 999px; font-weight: 600; font-size: 13.5px;
-    background: var(--cls); color: #fff; animation: pop 200ms ease-out both;
+    background: color-mix(in srgb, var(--cls) 16%, var(--surface)); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--cls);
+    animation: pop 200ms ease-out both;
   }
-  .cls-pill.neutral { background: var(--line-2); color: var(--ink); }
+  .cls-pill.neutral { background: var(--line-2); box-shadow: none; }
   .stars { color: var(--c-conf); letter-spacing: 1px; font-size: 13px; }
   .small { font-size: 12.5px; margin: 4px 0 0; }
   @keyframes pop { from { transform: scale(0.6); opacity: 0; } }

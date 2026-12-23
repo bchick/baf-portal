@@ -110,7 +110,7 @@ if (part('errors')) {
       const j = await (await r.fetch()).json();
       for (const s of ['gbm', 'lgg']) Object.assign(j.per_study[`${s}_tcga_pan_can_atlas_2018`], { k: 200 });
       await r.fulfill({ json: j });
-    }), async (p) => { for (const c of ['GBM', 'LGG']) await p.locator('td.ct', { hasText: c }).waitFor({ timeout: 10000 }); }),
+    }), async (p) => { for (const c of ['GBM', 'LGG']) await p.locator('.studies .ct', { hasText: c }).waitFor({ timeout: 10000 }); }),
     // opened directly, and reached from a working page; both must recover
     check('malformed link', '#/cBAF/%E0%A4%A', async () => {}, async (p) => {
       await see(p, 'No page at'); await p.getByRole('link', { name: 'Go to cBAF' }).click(); await see(p, 'Defined by');
