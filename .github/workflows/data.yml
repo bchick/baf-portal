@@ -1,4 +1,4 @@
-# Weekly data build -> verify -> smoke test -> (optional) GitHub Pages deploy.
+# Weekly data build -> verify -> smoke test -> data release -> GitHub Pages deploy.
 #
 # Refreshes the sources that change (ClinVar, cBioPortal, UniProt, InterPro,
 # CIViC, PubMed; LitVar2 re-downloads when its bulk file changes) and keeps
@@ -8,6 +8,9 @@
 # The build fails on any reference-residue mismatch (pipeline/build.py), a
 # failing test, or a composition error from the live verifier, so bad data
 # never reaches the site.
+#
+# Every deployed data version is first archived as a GitHub Release (data-v<date>),
+# so a cited version stays downloadable. site.yml deploys from the newest one.
 #
 # Deploying requires repository variable DEPLOY_PAGES=true and Pages set to
 # "GitHub Actions" (Settings -> Pages). Pages on a private repository needs a
@@ -32,12 +35,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: data-build
+  group: pages                  # shared with site.yml
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     timeout-minutes: 360          # GitHub-hosted maximum; a cold cache means VEP for every subunit
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,8 +59,21 @@ jobs:
           key: data-cache-${{ github.run_id }}
           restore-keys: data-cache-
 
+      # A released version never changes: a second build on the same day is <date>.2
+      - name: Choose the data version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          day=$(date -u +%F); v=$day; n=2
+          while grep -qxF "data-v$v" <<< "$tags"; do v="$day.$n"; n=$((n + 1)); done
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
       - name: Build data
         env:
+          BAF_DATA_VERSION: ${{ steps.version.outputs.version }}
           BAF_REFRESH: ${{ inputs.full_refresh && '1' || 'clinvar,clinvar_vcv,cbioportal,uniprot,interpro,civic,pubmed' }}
         run: pixi run build-data
 
@@ -81,6 +99,7 @@ jobs:
         working-directory: site
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Smoke test (every route loads without errors; transition film strips)
@@ -103,14 +122,50 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+      - name: Zip the data for release
+        run: |
+          cd site/public/data
+          test -s odbl/LICENSE.md
+          zip -qr "$RUNNER_TEMP/baf-portal-data-${{ steps.version.outputs.version }}.zip" .
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-zip
+          path: ${{ runner.temp }}/baf-portal-data-*.zip
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
 
-  deploy:
+  release:
     needs: build
     if: vars.DEPLOY_PAGES == 'true' && (github.event_name == 'schedule' || inputs.deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write             # create the release; no other job can write
+      actions: read               # download the zip built above
+    steps:
+      - name: Archive this data version as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name release-zip --dir zip
+          cat > notes.md <<EOF
+          Data behind https://www.brentchick.com/baf-portal/ at version $VERSION.
+
+          Files under \`odbl/\` derive from TCGA via cBioPortal and are licensed ODbL 1.0 (see \`odbl/LICENSE.md\`).
+          Licences and release numbers of the other sources are in \`v$VERSION/manifest.json\`.
+          EOF
+          gh release create "data-v$VERSION" "zip/baf-portal-data-$VERSION.zip" \
+            --target "$GITHUB_SHA" --title "Data v$VERSION" --notes-file notes.md
+
+  deploy:
+    needs: [build, release]       # never serve a version that is not archived
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
