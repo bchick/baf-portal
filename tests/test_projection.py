@@ -224,3 +224,10 @@ def test_malformed_label_leaves_position_alone():
     r = _res(1, "MSGRG", "-", "p.MetSerGlyArgGly1_?5", cls="truncating")
     pc.align_to_label(r, "MSGRGAAAA")
     assert r["u_pos"] == 1 and "vpos" not in r
+
+
+def test_malformed_vep_protein_strings_are_not_labels():
+    for bad in ("p.MetSerGlyArgGly1_?5", "p.Ala3_?7"):
+        assert not pc.well_formed(bad)
+    for good in ("p.Arg1192His", "p.Ter218ArgextTer?", "p.Pro12ArgfsTer25", "p.Leu3ProfsTer?", "p.Met1?", "p.?", "p.Ter1690="):
+        assert pc.well_formed(good), good

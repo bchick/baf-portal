@@ -59,7 +59,7 @@ def built():
             d = self.details(g)
             vs = [{**d["variants"][v["k"]], "k": v["k"], "pos": v["pos"], "end": v.get("end", v["pos"]),
                    "cls": v.get("cls", "missense"), "p": v["p"], "mane": v.get("mane", v["p"])} for v in c["variants"]]
-            return {**c, "variants": vs, "somatic_cit": d["somatic_cit"]}
+            return {**c, "variants": vs}
 
         def refs(self, g=None): return json.loads((root / (f"{g}.refs.json" if g else "refs.json")).read_text())
         def tcga(self, g): return json.loads((odbl / f"{g}.tcga.json").read_text())

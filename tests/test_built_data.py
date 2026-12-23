@@ -3,6 +3,8 @@
 Anchors from the plan's verification section, plus regressions found while
 building Phase 0.
 """
+import json
+
 import pytest
 
 ANCHORS = ["SMARCA4", "SMARCB1", "ARID1B"]     # genes the plan's anchor tests name
@@ -85,13 +87,14 @@ def test_somatic_citations_belong_to_tcga_only_variants(built):
         g = built.gene(gene)
         germ = {v["k"] for v in g["variants"]}
         tcga = {v["k"] for v in built.tcga(gene)["variants"]}
-        for k, cits in g.get("somatic_cit", {}).items():
+        somatic = built.tcga(gene).get("somatic_cit") or g.get("somatic_cit", {})
+        for k, cits in somatic.items():
             assert k in tcga and k not in germ, (gene, k)
             assert cits and all(c["t"] == 3 and c["src"] == "LitVar2" and c["basis"] == "protein (ref-checked)"
                                 for c in cits), (gene, k)
             assert len({c["pmid"] for c in cits}) == len(cits), (gene, k)
         refs = built.refs(gene)
-        cited = {c["pmid"] for cs in g.get("somatic_cit", {}).values() for c in cs}
+        cited = {c["pmid"] for cs in somatic.values() for c in cs}
         assert len(cited - set(refs)) <= 0.01 * max(1, len(cited))
 
 
@@ -154,3 +157,27 @@ def test_first_gene_file_stays_small(built):
     if not built.core("SMARCA4").get("split"):
         pytest.skip("data built before the gene files were split")
     assert max((built.path / f"{g}.json").stat().st_size for g in built.genes()) < 300_000
+
+
+def test_nothing_derived_from_tcga_outside_odbl(built):
+    """ODbL share-alike covers counts and rollups too, so they stay under odbl/."""
+    if not built.core("SMARCA4").get("split"):
+        pytest.skip("data built before TCGA fields were moved")
+    for f in built.path.glob("*.json"):
+        d = json.loads(f.read_text())
+        if f.name.endswith("refs.json"):
+            continue                                   # paper titles may name TCGA
+        found = []
+
+        def walk(x, at=""):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    if k.startswith(("tcga", "litvar:", "cbio")) or k in ("n_pat", "somatic_cit", "per_study"):
+                        found.append(f"{at}/{k}")
+                    walk(v, f"{at}/{k}")
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v, at)
+        walk(d)
+        allowed = {"/sources/cbioportal"} if f.name == "manifest.json" else set()     # licence and version only
+        assert not set(found) - allowed, (f.name, sorted(set(found))[:5])

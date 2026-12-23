@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { studyCode, cancerName } from '../src/lib/glossary.js';
 import { classKey } from '../src/lib/colors.js';
-import { indexVariants, inflate, linkParts, resolveVariant, withDetails } from '../src/lib/variants.js';
+import { indexVariants, inflate, linkParts, numberingNote, resolveVariant, withDetails } from '../src/lib/variants.js';
 
 const cv = (vcv, c, s = 1) => ({ vcv, germ: { c, s } });
 const GENE = { variants: [
@@ -51,6 +51,12 @@ test('unlabelled, unknown and stale links', () => {
   const r = resolveVariant(ix, 'p.Lys5Ter', 'VCV999');
   assert.equal(r.record.id, 'VCV2');
   assert.equal(r.idMissing, true);
+});
+
+test('numbering note', () => {
+  assert.equal(numberingNote([[1, 1, 1115], [1169, 1116, 1204]]), 'after residue 1115');
+  assert.equal(numberingNote([[41, 1, 900]]), 'from the first residues on');
+  assert.equal(numberingNote([[5, 5, 100]]), 'after residue 104');
 });
 
 test('study codes are the TCGA abbreviations', () => {

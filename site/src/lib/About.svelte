@@ -118,9 +118,9 @@
       protein (see below).
     </p>
     <p class="note">
-      <b>Licence filter.</b> Some aggregators mix in content we may not redistribute. Any record mentioning COSMIC,
-      OncoKB, AACR GENIE, HGMD, REVEL or CADD is discarded, and OMIM identifiers are stripped from ClinVar
-      condition names. COSMIC and OncoKB are linked from the variant panel, never copied.
+      <b>Licence filter.</b> No data are taken from COSMIC, OncoKB, AACR GENIE, HGMD, OMIM, REVEL or CADD, whose
+      terms do not let us redistribute them. UniProt annotations that mention one of the others are discarded, and
+      OMIM identifiers are stripped from ClinVar conditions. COSMIC and OncoKB are linked from the variant panel, never copied.
     </p>
   </section>
 

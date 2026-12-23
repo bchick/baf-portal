@@ -27,8 +27,15 @@ export function inflate(gene) {
 }
 export function withDetails(gene, details) {
   if (!details || !gene.split) return gene;
-  return { ...gene, somatic_cit: details.somatic_cit,
-           variants: gene.variants.map(({ ck, ...v }) => ({ ...v, ...details.variants[v.k] })) };
+  return { ...gene, variants: gene.variants.map(({ ck, ...v }) => ({ ...v, ...details.variants[v.k] })) };
+}
+
+// Where MANE numbering departs from UniProt's, in words. Blocks are [mane start,
+// uniprot start, length] runs that match; the first need not start at residue 1.
+export function numberingNote(blocks) {
+  const [m, u, n] = blocks?.[0] ?? [];
+  if (m == null || m !== u) return 'from the first residues on';
+  return `after residue ${u + n - 1}`;
 }
 
 const idOf = (germ, k) => germ?.cv?.vcv ?? germ?.up?.id ?? k;

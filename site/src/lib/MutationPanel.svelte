@@ -48,8 +48,8 @@
   const conditions = $derived((cv?.germ?.cond ?? []).filter((c) => !/^not (provided|specified)$/i.test(c.name ?? '')));
 
   // germline (ClinVar/UniProt) variants carry their citations; TCGA-only
-  // variants get text-mined ones from the gene's somatic_cit map
-  const cites = $derived(germ?.cit ?? (som ? gene.somatic_cit?.[som.k] : variant.cit) ?? []);
+  // variants get text-mined ones from somatic_cit, which ships with the TCGA file
+  const cites = $derived(germ?.cit ?? (som ? (tcga?.somatic_cit ?? gene.somatic_cit)?.[som.k] : variant.cit) ?? []);
   // Classification guidelines / methods papers (e.g. ACMG-AMP 2015) are cited by
   // submitters as the framework they used, not as evidence about the variant.
   // Detected from the resolved title; listed last and labelled.

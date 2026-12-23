@@ -44,6 +44,12 @@ def one_letter(r) -> str | None:
     return None
 
 
+def from_tcga(stat: str) -> bool:
+    """Counters that depend on TCGA calls ship under odbl/ only. LitVar2 is matched
+    over germline and TCGA-only variants together, so its counters do too."""
+    return stat.startswith(("tcga:", "litvar:"))
+
+
 def small_spdi(spdi: str | None) -> bool:
     if not spdi:
         return False
@@ -277,9 +283,8 @@ def build_gene(gene: str, acc: str, version: str, report_rows: list, lit_recs: l
         "features": [f for f in entry["features"] if f["type"] != "Natural variant"],
         "domains": domains,
         "civic": civ_gene_level,
-        "somatic_cit": dict(sorted(somatic_cit.items())),   # tier-3 citations for TCGA-only variants
         "variants": sorted(variants.values(), key=lambda v: (v["pos"], v["k"])),
-        "stats": dict(sorted(stats.items())),
+        "stats": {k: n for k, n in sorted(stats.items()) if not from_tcga(k)},
     }
     odbl_json = {
         "gene": gene, "data_version": version, "license": "ODbL-1.0",
@@ -287,6 +292,8 @@ def build_gene(gene: str, acc: str, version: str, report_rows: list, lit_recs: l
         "counting": {"unit": "patient", "denominator": "patients with >=1 sample profiled for the gene",
                      "mutation_types": sorted(CBIO_COUNTED)},
         "k": len(mutated), "n": len(profiled), "per_study": per_study, "variants": tcga_vars,
+        "somatic_cit": dict(sorted(somatic_cit.items())),   # tier-3 citations for TCGA-only variants
+        "stats": {k: n for k, n in sorted(stats.items()) if from_tcga(k)},
     }
     cohort = {sid: {"name": s["name"], "citation": s["citation"], "pmids": s["pmids"]} for sid, s in cb["studies"].items()}
     return gene_json, odbl_json, pmids, cohort
@@ -398,10 +405,10 @@ def split_gene(full: dict) -> tuple[dict, dict]:
             c["up"] = {"id": v["up"]["id"], "desc": v["up"]["desc"]}
         core.append(c)
         details[v["k"]] = {k: x for k, x in v.items() if k not in ("k", "pos", "end", "cls", "p", "mane")}
-    rest = {k: x for k, x in full.items() if k not in ("variants", "somatic_cit")}
+    rest = {k: x for k, x in full.items() if k != "variants"}
     return ({**rest, "split": 1, "variants": core},
             {"gene": full["gene"], "data_version": full["data_version"],
-             "somatic_cit": full["somatic_cit"], "variants": details})
+             "variants": details})
 
 
 def main() -> int:
@@ -429,9 +436,8 @@ def main() -> int:
         write_json(out / f"{gene}.json", core)
         write_json(out / f"{gene}.details.json", details)
         write_json(odbl / f"{gene}.tcga.json", oj)
-        genes_meta[gene] = {"uniprot": acc, "variants": len(gj["variants"]), "tcga_k": oj["k"],
-                            "tcga_n": oj["n"], "stats": gj["stats"]}
-        print(f"[{gene}] {len(gj['variants'])} variants; TCGA {oj['k']}/{oj['n']}; {gj['stats']}", flush=True)
+        genes_meta[gene] = {"uniprot": acc, "variants": len(gj["variants"]), "stats": gj["stats"]}
+        print(f"[{gene}] {len(gj['variants'])} variants; TCGA {oj['k']}/{oj['n']}; {gj['stats'] | oj['stats']}", flush=True)
     for s in cohort_all.values():
         all_pmids.update(s["pmids"])
     # refs.json (loaded up front) holds composition + cohort papers; variant-level

@@ -236,6 +236,12 @@ def vep(hgvs: list[str]) -> dict[str, dict]:
 _POS = re.compile(r"(?<!fs)(?<!ext)(Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Ter|Sec|Xaa)(\d+)")
 
 
+def well_formed(p: str) -> bool:
+    """False for strings VEP builds around an unknown position, such as
+    `p.MetSerGlyArgGly1_?5`: they name no residue, so they are no label."""
+    return "?" not in re.sub(r"(ext)?Ter\?|^p\.\??$|=\?|^p\.\(?[A-Z][a-z]{2}1\?\)?$", "", p)
+
+
 def renumber_hgvsp(hgvsp: str, aln: Alignment) -> str | None:
     """Rewrite each residue position in a protein HGVS through the alignment."""
     ok = True
@@ -249,6 +255,8 @@ def renumber_hgvsp(hgvsp: str, aln: Alignment) -> str | None:
         return f"{m.group(1)}{p}"
 
     body = hgvsp.split(":", 1)[-1]
+    if not well_formed(body):
+        return None
     new = _POS.sub(sub, body)
     return new if ok else None
 
@@ -371,7 +379,8 @@ class GeneProjector:
                 break
         if mane.get("hgvsp"):
             res["u_hgvsp"] = renumber_hgvsp(mane["hgvsp"], self.aln)
-            res["mane_hgvsp"] = mane["hgvsp"].split(":", 1)[-1]
+            m = mane["hgvsp"].split(":", 1)[-1]
+            res["mane_hgvsp"] = m if well_formed(m) else None
         try:
             align_to_label(res, self.useq)
         except RefMismatch as e:

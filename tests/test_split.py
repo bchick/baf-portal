@@ -15,12 +15,11 @@ def test_split_round_trip():
         {"k": "uniprot:V", "pos": 9, "end": 9, "cls": "missense", "p": None, "cit": [],
          "up": {"id": "V", "desc": "in CSS4", "rs": None}},
     ]
-    core, det = split_gene({"gene": "X", "data_version": "d", "somatic_cit": {"t": []}, "variants": vs})
+    core, det = split_gene({"gene": "X", "data_version": "d", "variants": vs})
     a, b, u = core["variants"]
     assert a == {"k": "a", "pos": 5, "p": "p.Ala5Val", "c": 0, "v": 7, "s": 2}
     assert b["end"] == 6 and b["mane"] == "p.Ala58Val" and b["c"] == NO_CLASS and "s" not in b
     assert u["up"] == {"id": "V", "desc": "in CSS4"} and "mane" not in u
-    assert "somatic_cit" not in core and det["somatic_cit"] == {"t": []}
     for v, c in zip(vs, core["variants"]):
         back = {**det["variants"][v["k"]], "k": c["k"], "pos": c["pos"], "end": c.get("end", c["pos"]),
                 "cls": c.get("cls", "missense"), "p": c["p"], "mane": c.get("mane", c["p"])}

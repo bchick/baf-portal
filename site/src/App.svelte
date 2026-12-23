@@ -25,7 +25,7 @@
   import { colorOf, classKey, CLASS_ORDER, CLASS_COLOR } from './lib/colors.js';
   import { tip } from './lib/tip.js';
   import { CLINVAR_TIP, cancerName, studyCode } from './lib/glossary.js';
-  import { indexVariants, inflate, withDetails, linkParts, resolveVariant } from './lib/variants.js';
+  import { indexVariants, inflate, withDetails, numberingNote, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
   import { device, rich, reduceMotion } from './lib/device.svelte.js';
   import About from './lib/About.svelte';
@@ -487,7 +487,7 @@
         <p class="note isoform">
           Positions are on UniProt canonical ({gene.uniprot.length} aa). MANE Select
           {gene.projection.mane_select.refseq} is {gene.projection.mane_select.length} aa, so MANE numbering
-          differs after residue {gene.projection.alignment.blocks[0][2]}. Both notations are shown per variant.
+          differs {numberingNote(gene.projection.alignment.blocks)}. Both notations are shown per variant.
         </p>
       {/if}
 
