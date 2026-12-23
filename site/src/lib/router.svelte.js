@@ -1,9 +1,16 @@
 // Minimal hash router: #/cBAF, #/cBAF/SMARCA4, #/gene/SMARCA4/p.Arg1192His
-export const route = $state({ parts: [] });
+// `bad` holds the raw path when a link has a broken %-escape and cannot be decoded.
+export const route = $state({ parts: [], bad: null });
 
 function parse() {
   const h = location.hash.replace(/^#\/?/, '');
-  route.parts = h.split('/').filter(Boolean).map(decodeURIComponent);
+  try {
+    route.parts = h.split('/').filter(Boolean).map(decodeURIComponent);
+    route.bad = null;
+  } catch {
+    route.parts = [];
+    route.bad = h;
+  }
 }
 
 export function go(path) {

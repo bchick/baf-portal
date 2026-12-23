@@ -105,6 +105,11 @@ if (part('errors')) {
     }),
     check('missing JS chunk', '#/cBAF', (p) => p.route(/assets\/PBAF-.*\.js/, (r) => r.fulfill({ status: 404, body: '' })),
       async (p) => { await p.evaluate(() => { location.hash = '#/PBAF'; }); await see(p, 'Part of the page did not load'); }),
+    // opened directly, and reached from a working page; both must recover
+    check('malformed link', '#/cBAF/%E0%A4%A', async () => {}, async (p) => {
+      await see(p, 'No page at'); await p.getByRole('link', { name: 'Go to cBAF' }).click(); await see(p, 'Defined by');
+      await p.evaluate(() => { location.hash = '#/cBAF/%'; }); await see(p, 'No page at');
+    }),
   ]);
 }
 

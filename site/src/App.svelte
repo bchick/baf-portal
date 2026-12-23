@@ -96,6 +96,7 @@
 
   // ---- routing -------------------------------------------------------------
   const view = $derived.by(() => {
+    if (route.bad != null) return { kind: 'missing', path: route.bad };
     const [a, b, c, d] = route.parts;
     if (!a) return { kind: 'select' };
     if (a === 'compare') return { kind: 'compare' };
