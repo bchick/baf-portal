@@ -448,10 +448,10 @@
   .dom rect { stroke: rgb(0 0 0 / 22%); transition: filter 160ms; }
   .dom:hover rect, .dom:focus-visible rect { filter: brightness(1.12) drop-shadow(0 2px 4px rgb(0 0 0 / 25%)); }
   .dom:focus-visible rect { stroke: var(--focus); stroke-width: 2; }
-  .dom-l { font: 600 10.5px var(--font); fill: #fff; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: rgb(0 0 0 / 25%); stroke-width: 2px; }
+  .dom-l { font: 600 10.5px var(--font); fill: #221d28; text-anchor: middle; pointer-events: none; }
   .motif { stroke: var(--ink); stroke-width: 1.5; opacity: 0.6; }
   .aa { font: 500 10px var(--mono); text-anchor: middle; fill: var(--ink-2); pointer-events: none; }
-  .aa.on-dom { fill: #fff; }
+  .aa.on-dom { fill: #221d28; }
   .stem { stroke: color-mix(in srgb, var(--ink) 26%, transparent); stroke-width: 1; }
   .head { stroke: var(--surface); stroke-width: 1; transition: r 200ms; }
   .hit { fill: transparent; cursor: pointer; outline: none; }

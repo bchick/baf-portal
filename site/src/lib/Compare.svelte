@@ -179,7 +179,7 @@
   .mark.member { border: 2px dashed var(--c); }
   button.mark:hover, button.mark:focus-visible { transform: scale(1.2); }
   button.mark:focus-visible { outline: 2px solid var(--focus); }
-  .q { font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 0 2px rgb(0 0 0 / 50%); font-style: normal; }
+  .q { font-size: 11px; font-weight: 800; color: #221d28; font-style: normal; }
   .mark.member .q { color: var(--ink); text-shadow: none; }
   .dash { color: var(--ink-3); }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; margin: 10px 0 0; }

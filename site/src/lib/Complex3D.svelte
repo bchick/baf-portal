@@ -285,7 +285,12 @@
     layout(location=2) in float elem;         // 0 carbon, 1 other, 2 sulfur (beads: 0)
     uniform mat3 rot; uniform vec3 target; uniform float scale, F, R; uniform vec3 radii; uniform vec2 halfPx;
     uniform vec3 offs[${MAXC}]; uniform float hov[${MAXC}];
-    out vec2 uv; flat out int chain; flat out float kind; out float pz, rw;
+    out vec2 uv; flat out int chain; flat out float kind, wash; out float pz, rw;
+    // slow, smooth variation over ~15-40 Å, like pigment settling in a wash. It is
+    // fixed to the molecule, so it turns with it instead of shimmering.
+    float pigment(vec3 p) {
+      return 0.55 * sin(p.x * 0.17 + 1.7 * sin(p.y * 0.11)) * sin(p.y * 0.15 + 1.3 * sin(p.z * 0.13)) + 0.45 * sin(p.z * 0.31 + p.x * 0.23) * sin(p.y * 0.29);
+    }
     void main() {
       int c = int(bead.w + 0.5);
       int e = int(elem + 0.5);
@@ -294,11 +299,11 @@
       rw = (e == 0 ? radii.x : e == 1 ? radii.y : radii.z) * (1.0 + 0.12 * hov[c]);
       vec2 s = p.xy * scale * k + corner * rw * scale * k;
       gl_Position = vec4(s.x / halfPx.x, -s.y / halfPx.y, clamp(-(p.z + rw) / (R * 2.5), -1.0, 1.0), 1.0);
-      uv = corner; chain = c; kind = float(e); pz = p.z;
+      uv = corner; chain = c; kind = float(e); pz = p.z; wash = pigment(bead.xyz + float(c) * 17.0);
     }`;
   const FS = `#version 300 es
     precision highp float;
-    in vec2 uv; flat in int chain; flat in float kind; in float pz, rw;
+    in vec2 uv; flat in int chain; flat in float kind, wash; in float pz, rw;
     uniform vec3 col[${MAXC}]; uniform float act[${MAXC}]; uniform float hov[${MAXC}]; uniform float tier[${MAXC}];
     uniform vec3 bg; uniform float focus, which, scanY, scanDir, H, R, cue, PR;
     layout(location=0) out vec4 outColor;
@@ -312,7 +317,8 @@
       float z = pz + rw * sqrt(1.0 - d2);                 // sphere surface, toward the viewer
       gl_FragDepth = 0.5 + 0.5 * clamp(-z / (R * 2.5), -1.0, 1.0);
       vec3 c = col[chain];
-      if (kind > 0.5) c *= 0.84;                          // N, O, S, P darker than carbon
+      if (kind > 0.5) c *= 0.93;                          // N, O, S, P a little darker than carbon
+      c = wash > 0.0 ? mix(c, vec3(1.0, 0.985, 0.95), 0.20 * wash) : c * (1.0 + 0.16 * wash);   // thin / pooled paint
       float t = tier[chain];
       if (t > 0.5) {                                      // borrowed or predicted: paler, hatched
         c = mix(c, t > 1.5 ? bg : vec3(1.0), t > 1.5 ? 0.45 : 0.3);
@@ -371,13 +377,14 @@
         vec4 n = at(q + ivec2(round(vec2(cos(a), sin(a)) * rr)));
         occ += smoothstep(1.0, 6.0, z - depthOf(n));
       }
-      c *= 1.0 - sMax * occ / 12.0;
+      c *= 1.0 - sMax * occ / 12.0 * vec3(1.0, 0.95, 0.68);     // cool violet shade, not grey
       }
       int ch = int(id.r * 255.0 + 0.5) - 1;
       float fa = int(id.g * 255.0 + 0.5) == 2 ? faintB[ch] : faintA[ch];
       float line = contour * smoothstep(lo, hi, steps);
       if (edge) line = 1.0;
-      c = mix(c, ink, line * fa);
+      // lines are the subunit's own colour, deepened: heavier between subunits
+      c = mix(c, mix(ink, c * 0.42, edge ? 0.35 : 0.72), line * fa * (edge ? 1.0 : 0.8));
       outColor = vec4(c, 1.0);
     }`;
 
@@ -802,7 +809,7 @@
       {#each (next ?? cur).syms as sym (sym)}
         <span class="lbl" bind:this={labelEls[sym]}
               class:on={activeSet.has(sym)} class:hot={hoverSym === sym || highlight === sym}
-              class:off={mode === 'complex' && selected && !activeSet.has(sym) && hoverSym !== sym}>{sym}</span>
+              class:off={mode === 'complex' && selected && !activeSet.has(sym) && hoverSym !== sym}><i style:background={colorOf(sym)}></i>{sym}</span>
       {/each}
       {#if residue}<span class="lbl pin" bind:this={pinEl}>{residueLabel}</span>{/if}
     </div>
@@ -853,6 +860,7 @@
     transition: font-size 250ms, padding 250ms, background 250ms, scale 250ms cubic-bezier(.3,1.6,.5,1), visibility 0s;
     will-change: transform;
   }
+  .lbl i { display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.25em; vertical-align: 0.08em; border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 25%); }
   .lbl.on { font-size: 15px; padding: 3px 10px; background: var(--ink); color: var(--bg); }
   .lbl.hot { scale: 1.12; background: var(--surface); box-shadow: 0 3px 12px rgb(0 0 0 / 22%); }
   .lbl.pin { font-family: var(--mono); border: 2px solid var(--ink); background: var(--surface); }

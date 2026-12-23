@@ -10,6 +10,7 @@
   import { Tween } from 'svelte/motion';
   import { cubicInOut } from 'svelte/easing';
   import { colorOf } from './colors.js';
+  import { washTile } from './wash.js';
 
   let {
     cartoon, model = null, complex = null, selected = null, highlight = null, mode = 'complex', scaleMode = 'fit',
@@ -114,7 +115,7 @@
     const clone = svg.cloneNode(true);
     const cs = getComputedStyle(svg);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.querySelectorAll('.focus-ring, .hit').forEach((e) => e.remove());
+    clone.querySelectorAll('.focus-ring, .hit, .wash, pattern, clipPath').forEach((e) => e.remove());
     clone.querySelectorAll('[data-fill]').forEach((e) => e.setAttribute('fill', e.getAttribute('data-fill')));
     const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
     style.textContent = `path{stroke:${cs.getPropertyValue('--bead-ink')};stroke-width:1.1;stroke-linejoin:round}
@@ -138,8 +139,12 @@
   <svg bind:this={svg} viewBox="{fx} {fy} {fs} {fs}" role="group" aria-label="{cartoon.complex} cartoon, front view of {cartoon.pdb}">
     <defs>
       <filter id="{uid}-shadow" x="-10%" y="-10%" width="120%" height="120%">
-        <feDropShadow dx="0" dy={3 / px} stdDeviation={4 / px} flood-color="#000" flood-opacity="0.16" />
+        <feDropShadow dx="0" dy={3 / px} stdDeviation={4 / px} flood-color="#4a3f55" flood-opacity="0.14" />
       </filter>
+      <pattern id="{uid}-wash" patternUnits="userSpaceOnUse" width="190" height="190">
+        <image href={washTile()} width="190" height="190" preserveAspectRatio="none" />
+      </pattern>
+      {#each cartoon.pieces as p, i (i)}<clipPath id="{uid}-c{i}"><path d={p.d} clip-rule="evenodd" /></clipPath>{/each}
     </defs>
 
     <g filter="url(#{uid}-shadow)">
@@ -148,9 +153,14 @@
           <path d={p.d} fill-rule="evenodd" class="piece" data-fill={colorOf(p.sym)} style:fill={colorOf(p.sym)}
                 class:active={active.has(p.sym)} class:dim={selected && !active.has(p.sym)} class:hot={hot.has(p.sym)} />
         {:else}
-          <path d={p.d} fill-rule="evenodd" class="piece ctx {p.kind}" data-fill={p.kind === 'dna' ? '#b7a27e' : p.kind === 'histone' ? '#e3d6bd' : '#c3c7cc'}
+          <path d={p.d} fill-rule="evenodd" class="piece ctx {p.kind}" data-fill={p.kind === 'dna' ? '#d3b981' : p.kind === 'histone' ? '#ecdfc4' : '#c3c7cc'}
                 class:dim={!!selected} />
         {/if}
+        <!-- watercolour: uneven pigment, and a darker rim where the wash dried -->
+        <g class="wash" class:dim={selected && !active.has(p.sym)} clip-path="url(#{uid}-c{i})" aria-hidden="true">
+          <path d={p.d} fill-rule="evenodd" fill="url(#{uid}-wash)" />
+          <path d={p.d} class="rim" style:--c={p.sym ? colorOf(p.sym) : `var(--${p.kind === 'dna' || p.kind === 'histone' ? p.kind : 'c-other'})`} />
+        </g>
       {/each}
     </g>
 
@@ -220,6 +230,9 @@
   .piece.ctx.dna { fill: var(--dna); }
   .piece.ctx.unassigned { fill: var(--c-other); }
   .piece.dim { opacity: 0.28; }
+  .wash { pointer-events: none; transition: opacity 320ms ease; }
+  .wash.dim { opacity: 0.2; }
+  .rim { fill: none; stroke-width: 9px; vector-effect: non-scaling-stroke; stroke: color-mix(in srgb, var(--c) 62%, #4b3566); opacity: 0.4; }
   .piece.hot { filter: brightness(1.13) saturate(1.05); }
   .piece.active { stroke-width: 2.4px; }
   .hit path { fill: transparent; stroke: none; cursor: pointer; }

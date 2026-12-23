@@ -1,18 +1,19 @@
-// One colour per subunit, stable across every complex view. Paralogs share a
-// hue family and differ in lightness so a slot reads as one module.
+// One colour per subunit, stable across every complex view: muted, slightly warm
+// washes after David Goodsell's watercolours. Paralogs share a hue family and
+// differ in lightness so a slot reads as one module.
 export const SUBUNIT_COLOR = {
-  SMARCA4: '#0e7c86', SMARCA2: '#3aa6ad',
-  ARID1A: '#d9822b', ARID1B: '#e8a55a', ARID2: '#b8641c',
-  SMARCC1: '#7a5cc7', SMARCC2: '#9a82dc',
-  SMARCD1: '#2f6fd6', SMARCD2: '#5a8fe3', SMARCD3: '#86aeee',
-  SMARCE1: '#d0508f',
-  SMARCB1: '#df4a3a',
-  DPF1: '#3e9e58', DPF2: '#56b36d', DPF3: '#7fc890',
-  SS18: '#c9a227', SS18L1: '#dcbd57',
-  ACTL6A: '#5d7185', ACTL6B: '#8193a6', ACTB: '#9aa7b4',
-  BCL7A: '#b07cc6', BCL7B: '#c59ad6', BCL7C: '#d7b7e3',
-  PBRM1: '#a23b72', BRD7: '#c9577f', PHF10: '#6aa84f',
-  BICRA: '#8c6d31', BICRAL: '#b09155', BRD9: '#3d8fb8',
+  SMARCA4: '#6ba39e', SMARCA2: '#97c1ba',
+  ARID1A: '#dfa066', ARID1B: '#ebc294', ARID2: '#c9974a',
+  SMARCC1: '#9a8cc2', SMARCC2: '#b3a6d3',
+  SMARCD1: '#7898c6', SMARCD2: '#99b3d6', SMARCD3: '#b7c9e1',
+  SMARCE1: '#cf8aaa',
+  SMARCB1: '#cd6a63',
+  DPF1: '#83a873', DPF2: '#9aba86', DPF3: '#b7cea3',
+  SS18: '#d1b35c', SS18L1: '#dfc989',
+  ACTL6A: '#8c99a8', ACTL6B: '#a8b2bd', ACTB: '#bbc0c2',
+  BCL7A: '#bd94c0', BCL7B: '#cdadcf', BCL7C: '#dcc6dd',
+  PBRM1: '#b26d8b', BRD7: '#cd8f9d', PHF10: '#a1b367',
+  BICRA: '#a68d60', BICRAL: '#c1ac83', BRD9: '#7bafc2',
 };
 
 export function colorOf(sym) { return SUBUNIT_COLOR[sym] || '#8a8f98'; }
