@@ -81,7 +81,7 @@ def build_gene(gene: str, acc: str, version: str, report_rows: list, lit_recs: l
             maf_hgvs[k] = pc.maf_to_hgvs38(m)
 
     print(f"[{gene}] VEP ({len(set(cv_hgvs.values()) | set(maf_hgvs.values()))} inputs)", flush=True)
-    ann = pc.vep([h for h in list(cv_hgvs.values()) + list(maf_hgvs.values()) if h])
+    ann = pc.vep([h for h in list(cv_hgvs.values()) + list(maf_hgvs.values()) if h], gene)
 
     variants: dict[str, dict] = {}
     stats = Counter()
@@ -467,7 +467,7 @@ def main() -> int:
             "uniprot": {**uniprot.release(), "license": "CC BY 4.0"},
             "interpro": {**interpro.release(), "license": "CC0"},
             "clinvar": {**clinvar.release(), "license": "public domain (NCBI)"},
-            "ensembl_vep": {**pc.ensembl_release(), "license": "Apache-2.0 / open"},
+            "ensembl_vep": {**pc.confirm_release(), "license": "Apache-2.0 / open"},
             "cbioportal": {**cbio.release(), "studies": "*_tcga_pan_can_atlas_2018", "license": "ODbL-1.0",
                            "path": f"odbl/v{version}/"},
             "litvar2": {**lit_release, "license": "public domain (NCBI)"},

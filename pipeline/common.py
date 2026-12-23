@@ -93,11 +93,12 @@ def _db_error_404(r) -> bool:
 
 def fetch(url: str, *, params=None, json_body=None, data=None, method="GET",
           headers=None, cache_dir: str = "http", as_json=True, refresh=False,
-          retries: int = 8):
+          retries: int = 8, save: bool = True):
     """HTTP with on-disk gzip cache in data/cache/<cache_dir>/ and per-host throttling.
 
     Transient failures back off 2, 4, 8 ... s, capped at 120 s (about 6 min over 8
-    attempts), so the weekly build rides out short Ensembl REST outages."""
+    attempts), so the weekly build rides out short Ensembl REST outages.
+    save=False reads the cache but leaves it as it is."""
     body = json_body if json_body is not None else data
     path = CACHE / cache_dir / (_key(method, url, params, body) + (".json.gz" if as_json else ".txt.gz"))
     if path.exists() and not refresh and not refreshing(cache_dir):
@@ -128,9 +129,10 @@ def fetch(url: str, *, params=None, json_body=None, data=None, method="GET",
                 fault = f"HTTP {r.status_code} but not JSON (outage page?) from {r.url}"
                 time.sleep(_backoff(attempt))
                 continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(path, "wt") as fh:
-            fh.write(txt)
+        if save:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with gzip.open(path, "wt") as fh:
+                fh.write(txt)
         return out if as_json else txt
     raise RuntimeError(f"failed after {retries} attempts: {method} {url} {params}" + (f"; last: {fault}" if fault else ""))
 

@@ -2,8 +2,9 @@
 #
 # Refreshes the sources that change (ClinVar, cBioPortal, UniProt, InterPro,
 # CIViC, PubMed; LitVar2 re-downloads when its bulk file changes) and keeps
-# deterministic cached results (Ensembl VEP, assembly mapping, PDBe). Use
-# "full refresh" after an Ensembl release.
+# deterministic cached results (Ensembl VEP, assembly mapping, PDBe). VEP is asked
+# only about variants it has not seen, and about all of them after a new Ensembl
+# release, which makes that build a long one.
 #
 # The build fails on any reference-residue mismatch (pipeline/build.py), a
 # failing test, or a composition error from the live verifier, so bad data
@@ -23,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       full_refresh:
-        description: "Ignore every cache (use after an Ensembl release)"
+        description: "Ignore every cache (a new Ensembl release is noticed without this)"
         type: boolean
         default: false
       deploy:

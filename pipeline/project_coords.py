@@ -27,11 +27,16 @@ Ensembl assembly-mapping endpoint and then take the same path.
 from __future__ import annotations
 
 import difflib
+import gzip
+import json
+import os
 import re
+from functools import lru_cache
 
 import requests
 
-from .common import chunks, fetch
+from . import common
+from .common import chunks, fetch, refreshing
 
 ENSEMBL = "https://rest.ensembl.org"
 AA3 = {"A": "Ala", "R": "Arg", "N": "Asn", "D": "Asp", "C": "Cys", "Q": "Gln", "E": "Glu",
@@ -52,7 +57,7 @@ class RefMismatch(AssertionError):
 def gene_transcripts(symbol: str) -> dict:
     """MANE Select transcript/translation for a gene (Ensembl lookup)."""
     d = fetch(f"{ENSEMBL}/lookup/symbol/homo_sapiens/{symbol}", params={"expand": 1, "mane": 1},
-              cache_dir="ensembl")
+              cache_dir="ensembl", refresh=release_changed())
     out = {"gene_id": d["id"], "transcripts": {}}
     for t in d["Transcript"]:
         tr = t.get("Translation")
@@ -68,14 +73,44 @@ def gene_transcripts(symbol: str) -> dict:
 
 
 def protein_seq(ensp: str) -> str:
-    d = fetch(f"{ENSEMBL}/sequence/id/{ensp}", params={"type": "protein"}, cache_dir="ensembl")
+    d = fetch(f"{ENSEMBL}/sequence/id/{ensp}", params={"type": "protein"}, cache_dir="ensembl",
+              refresh=release_changed())
     return d["seq"]
 
 
-def ensembl_release() -> dict:
-    d = fetch(f"{ENSEMBL}/info/data", cache_dir="ensembl")
-    s = fetch(f"{ENSEMBL}/info/software", cache_dir="ensembl")
+def ensembl_release(refresh: bool = False) -> dict:
+    d = fetch(f"{ENSEMBL}/info/data", cache_dir="ensembl", refresh=refresh)
+    s = fetch(f"{ENSEMBL}/info/software", cache_dir="ensembl", refresh=refresh)
     return {"data_release": d.get("releases"), "software": s.get("release")}
+
+
+@lru_cache(maxsize=1)
+def live_release() -> int:
+    """The Ensembl release answering now. Builds that refresh nothing (BAF_REFRESH
+    unset) stay offline and use the cached number."""
+    if os.environ.get("BAF_REFRESH", "").strip() in ("", "0"):
+        return ensembl_release()["software"]
+    try:
+        return fetch(f"{ENSEMBL}/info/software", cache_dir="ensembl", refresh=True, save=False)["release"]
+    except RuntimeError as e:
+        cached = ensembl_release()["software"]
+        print(f"WARNING: could not ask Ensembl for its release, assuming {cached}: {e}", flush=True)
+        return cached
+
+
+@lru_cache(maxsize=1)
+def release_changed() -> bool:
+    """True when the cached transcripts and sequences predate the live release, so
+    this build fetches them again. confirm_release() then records the new number,
+    last, so that a build that stops halfway starts over next time."""
+    changed = live_release() != ensembl_release()["software"]
+    if changed:
+        print(f"Ensembl {ensembl_release()['software']} -> {live_release()}: refreshing transcripts and VEP", flush=True)
+    return changed
+
+
+def confirm_release() -> dict:
+    return ensembl_release(refresh=release_changed())
 
 
 # ---------------------------------------------------------------- alignment
@@ -207,15 +242,39 @@ VEP_OPTS = {"uniprot": 1, "mane": 1, "canonical": 1, "hgvs": 1, "protein": 1,
             "shift_3prime": 1, "shift_genomic": 1}
 
 
-def vep(hgvs: list[str]) -> dict[str, dict]:
-    """Annotate genomic HGVS strings with VEP; returns input -> VEP record."""
+# Responses used to be cached per batch of 200 (data/cache/vep). Those from this
+# release are still read, never written, which spares one full re-annotation.
+BATCH_CACHE_RELEASE = 116
+
+
+def _vep_store(gene: str):
+    return common.CACHE / "vep_variants" / f"{gene}.json.gz"
+
+
+def vep(hgvs: list[str], gene: str) -> dict[str, dict]:
+    """Annotate genomic HGVS strings with VEP; returns input -> VEP record.
+
+    Records are kept one file per gene, keyed by variant, so only variants that
+    are new since the last build are requested. The file belongs to one Ensembl
+    release and is dropped when that changes; variants no longer asked for leave it."""
+    path, release, want = _vep_store(gene), live_release(), set(hgvs)
     out: dict[str, dict] = {}
+    if path.exists() and not refreshing("vep"):
+        with gzip.open(path, "rt") as fh:
+            d = json.load(fh)
+        if d["release"] == release and d["options"] == VEP_OPTS:
+            out = {k: r for k, r in d["records"].items() if k in want}
+            if len(out) == len(want) == len(d["records"]):
+                return out
 
     def run(batch):
         try:
             res = fetch(f"{ENSEMBL}/vep/human/hgvs", method="POST",
-                        json_body={"hgvs_notations": batch, **VEP_OPTS}, cache_dir="vep")
-        except requests.HTTPError:
+                        json_body={"hgvs_notations": batch, **VEP_OPTS}, cache_dir="vep",
+                        refresh=release != BATCH_CACHE_RELEASE, save=False)
+        except requests.HTTPError as e:
+            if e.response.status_code != 400:      # only a bad variant is worth splitting for
+                raise
             if len(batch) == 1:
                 out[batch[0]] = {"error": "VEP rejected input"}
                 return
@@ -226,8 +285,17 @@ def vep(hgvs: list[str]) -> dict[str, dict]:
         for r in res:
             out[r["input"]] = r
 
-    for b in chunks(sorted(set(hgvs)), 200):
-        run(b)
+    new = sorted(want - set(out))
+    try:
+        for b in chunks(new, 200):
+            run(b)
+    finally:                                       # keep what arrived if a later batch fails
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        with gzip.open(tmp, "wt", compresslevel=6) as fh:
+            json.dump({"release": release, "options": VEP_OPTS, "records": out}, fh, separators=(",", ":"))
+        tmp.replace(path)
+    print(f"  VEP {gene}: {len(want)} variants, {len(new)} new", flush=True)
     return out
 
 
