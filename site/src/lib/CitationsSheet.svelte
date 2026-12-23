@@ -10,7 +10,7 @@
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let closeBtn = $state();
   $effect(() => { closeBtn?.focus(); });
-  function onkey(e) { if (e.key === 'Escape') { e.stopPropagation(); onclose(); } }
+  // Esc is handled in App.svelte, which owns every page-level key.
   const count = $derived(groups.reduce((n, g) => n + g.items.length, 0));
 </script>
 
@@ -21,7 +21,6 @@
   <span class="mono muted">PMID {p}</span>{#if r?.retracted}<b class="retr"> retracted</b>{/if}
 {/snippet}
 
-<svelte:window onkeydown={onkey} />
 <div class="scrim" transition:fade={{ duration: reduce ? 0 : 160 }} onclick={onclose} aria-hidden="true"></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cite-title"
      in:fly={{ y: 28, duration: reduce ? 0 : 380, easing: backOut }} out:fly={{ y: 16, duration: reduce ? 0 : 160, easing: cubicOut }}>

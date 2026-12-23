@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|errors|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|keys|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -106,6 +106,26 @@ if (part('errors')) {
     check('missing JS chunk', '#/cBAF', (p) => p.route(/assets\/PBAF-.*\.js/, (r) => r.fulfill({ status: 404, body: '' })),
       async (p) => { await p.evaluate(() => { location.hash = '#/PBAF'; }); await see(p, 'Part of the page did not load'); }),
   ]);
+}
+
+// Esc closes the Citations sheet first, and only then leaves the subunit.
+if (part('keys')) {
+  const p = await page(1400, 'light');
+  await p.addInitScript(() => localStorage.setItem('stageMode', 'cartoon'));
+  await p.goto(BASE + '#/cBAF/SMARCB1');
+  await p.getByRole('button', { name: 'Citations', exact: true }).click();
+  const close = p.getByRole('button', { name: 'Close citations' });
+  await close.waitFor();
+  await p.keyboard.press('Escape');
+  const shut = await close.waitFor({ state: 'detached', timeout: 3000 }).then(() => true, () => false);
+  const first = await p.evaluate(() => location.hash);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(200);
+  const second = await p.evaluate(() => location.hash);
+  const ok = shut && first === '#/cBAF/SMARCB1' && second === '#/cBAF' && !p.errs.length;
+  if (!ok) bad++;
+  console.log('esc in citations'.padEnd(16), ok ? 'ok' : `FAIL closed=${shut}, then ${first}, then ${second} ${p.errs.join(' | ')}`);
+  await p.close();
 }
 
 // Frame rate while spinning on the select screen (real clock).

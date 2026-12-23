@@ -199,7 +199,9 @@
   }
 
   function onkey(e) {
+    // An open sheet takes the keyboard: Esc closes it and leaves the page alone.
     if (suggest.open) { if (e.key === 'Escape') closeSuggest(); return; }
+    if (citeFor) { if (e.key === 'Escape') citeFor = null; return; }
     if (e.target.closest?.('input, textarea')) return;
     if (e.key === 'Escape') {
       if (view.kind === 'complex' && view.sym) go(view.id);
