@@ -78,6 +78,19 @@ def _backoff(attempt: int) -> float:
     return min(120.0, 2.0 ** (attempt + 1))
 
 
+def _db_error_404(r) -> bool:
+    """InterPro reports a database fault as 404 with the bare MySQL error number,
+    e.g. {"Error": 1040} (too many connections). The same URL succeeds seconds
+    later, so this is not a missing record."""
+    if r.status_code != 404:
+        return False
+    try:
+        d = r.json()
+    except ValueError:
+        return False
+    return isinstance(d, dict) and type(d.get("Error")) is int
+
+
 def fetch(url: str, *, params=None, json_body=None, data=None, method="GET",
           headers=None, cache_dir: str = "http", as_json=True, refresh=False,
           retries: int = 8):
@@ -102,7 +115,7 @@ def fetch(url: str, *, params=None, json_body=None, data=None, method="GET",
         except requests.RequestException:
             time.sleep(_backoff(attempt))
             continue
-        if r.status_code in (429, 500, 502, 503, 504):
+        if r.status_code in (429, 500, 502, 503, 504) or _db_error_404(r):
             time.sleep(float(r.headers.get("Retry-After", _backoff(attempt))))
             continue
         r.raise_for_status()
