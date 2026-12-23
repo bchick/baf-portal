@@ -4,6 +4,7 @@
   // from the manifest so the page always describes the data actually shipped.
   import { CLINVAR_TIP, SOM_TIP } from './glossary.js';
   import { CLASS_ORDER, CLASS_COLOR } from './colors.js';
+  import { REPO } from './config.js';
 
   let { manifest, refs = {}, modelIndex = {}, complexIds = [], compositionVersion = null } = $props();
   const src = $derived(manifest?.sources ?? {});
@@ -243,6 +244,10 @@
       <p class="mono">{citeText}</p>
       <button class="btn" onclick={copyCite}>{copied ? 'Copied' : 'Copy'}</button>
     </div>
+    <p>
+      Every data version is archived as a <a href="https://github.com/{REPO}/releases" target="_blank" rel="noopener">data
+      release on GitHub</a>, so the version you cite stays available after the site updates.
+    </p>
     <p>
       Please also cite the underlying resources your conclusions rest on: the structure papers above, the ClinVar
       records (by VCV accession), the TCGA PanCancer Atlas and cBioPortal, and UniProt. Each variant panel lists the

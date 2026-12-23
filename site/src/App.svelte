@@ -3,7 +3,8 @@
   // and the complex view, so moving between them (and into a subunit) is a
   // continuous camera move, never a page swap. The side panel cross-fades.
   //
-  // Routes: #/ (select) · #/cBAF · #/cBAF/SMARCA4 · #/gene/SMARCA4[/p.Arg1192His] · #/about
+  // Routes: #/ (select) · #/cBAF · #/cBAF/SMARCA4 · #/gene/SMARCA4[/p.Arg1192His[/<allele>]] · #/about
+  //         (variant links: see lib/variants.js)
   // Keys:   ←/→ choose complex · Enter select · Esc back out one level
   import { fly, fade } from 'svelte/transition';
   import { backOut, cubicOut } from 'svelte/easing';
@@ -23,6 +24,7 @@
   import { colorOf, classKey, CLASS_ORDER, CLASS_COLOR } from './lib/colors.js';
   import { tip } from './lib/tip.js';
   import { CLINVAR_TIP, cancerName } from './lib/glossary.js';
+  import { indexVariants, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
   import About from './lib/About.svelte';
 
@@ -86,12 +88,12 @@
 
   // ---- routing -------------------------------------------------------------
   const view = $derived.by(() => {
-    const [a, b, c] = route.parts;
+    const [a, b, c, d] = route.parts;
     if (!a) return { kind: 'select' };
     if (a === 'compare') return { kind: 'compare' };
     if (a === 'about') return { kind: 'about' };
-    if (a === 'gene' && b) return { kind: 'gene', sym: b, pchange: c ?? null };
-    if (TABS.includes(a)) return { kind: 'complex', id: a, sym: b ?? null, pchange: (b && c) || null };
+    if (a === 'gene' && b) return { kind: 'gene', sym: b, pchange: c ?? null, allele: d ?? null };
+    if (TABS.includes(a)) return { kind: 'complex', id: a, sym: b ?? null, pchange: (b && c) || null, allele: d ?? null };
     return { kind: 'missing', path: route.parts.join('/') };
   });
 
@@ -220,15 +222,16 @@
   const subunit = $derived(sym && comp ? comp.subunits[sym] ?? null : null);
 
   // ---- per-gene data (loaded on demand) ------------------------------------
-  let gene = $state(null);
-  let tcga = $state(null);
+  let gene = $state.raw(null);
+  let tcga = $state.raw(null);
+  let tcgaFailed = $state(false);
   $effect(() => {
     const s = sym;
-    gene = null; tcga = null; geneRefs = {};
+    gene = null; tcga = null; tcgaFailed = false; geneRefs = {};
     if (!s || !DATA_GENES.includes(s)) return;
     data.gene(s).then((g) => { if (sym === s) gene = g; });
     data.geneRefs(s).then((r) => { if (sym === s) geneRefs = r; }).catch(() => {});
-    data.tcga(s).then((t) => { if (sym === s) tcga = t; });
+    data.tcga(s).then((t) => { if (sym === s) tcga = t; }).catch(() => { if (sym === s) tcgaFailed = true; });
   });
 
   const classCounts = $derived.by(() => {
@@ -248,16 +251,17 @@
   });
 
   // Variant named in the route: germline (ClinVar/UniProt) and/or TCGA somatic.
-  const variant = $derived.by(() => {
-    if (!view.pchange || !gene) return null;
-    const q = view.pchange;
-    const germ = gene.variants.find((v) => v.p === q || v.mane === q) ?? null;
-    const som = tcga?.variants.find((v) => v.p === q || v.mane === q) ?? null;
-    if (!germ && !som) return 'none';
-    return { ...(germ ?? som), germ, som };
+  // Until the TCGA file arrives only a UniProt-label match is final: a TCGA-only
+  // variant may still turn up, and it outranks a MANE match.
+  const variantIx = $derived(gene ? indexVariants(gene, tcga) : null);
+  const found = $derived.by(() => {
+    const r = resolveVariant(variantIx, view.pchange, view.allele);
+    if (tcga || tcgaFailed) return r;
+    return r?.numbering === 'uniprot' && !r.idMissing ? r : null;
   });
   const variantBase = $derived(view.kind === 'complex' ? view.id : 'gene');
-  function selectVariant(p) { if (p && sym) go(`${variantBase}/${sym}/${p}`); }
+  const variantHref = (r) => href(variantBase, sym, ...linkParts(variantIx, r));
+  function selectVariant(k) { const r = variantIx?.byKey.get(k); if (r) location.hash = variantHref(r); }
 
   // ---- motion --------------------------------------------------------------
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -424,18 +428,20 @@
             .map((f) => `${f.desc} ${f.start}–${f.end}`).join('; ') || '-')
             + `\nUniProt ${gene.uniprot.accession} release entry v${gene.uniprot.entry_version}; InterPro/Pfam where UniProt has none`)} />
       </div>
-      <Lollipop {gene} {tcga} color={colorOf(s.symbol)} selectedP={view.pchange} onselect={selectVariant}
+      <Lollipop {gene} {tcga} color={colorOf(s.symbol)} selPos={found?.record.pos ?? null} onselect={selectVariant}
                 awaitMorph={morphSrc?.sym === s.symbol} onready={(api) => (lolli = api)} />
 
       {#if view.pchange}
-        {#key view.pchange}
+        {#key `${view.pchange}/${view.allele}`}
           <div in:fly={{ y: 14, duration: ms(420), easing: backOut }}>
-            {#if variant === 'none'}
+            {#if found}
+              <MutationPanel {found} index={variantIx} label={view.pchange} {gene} {tcga} {refs} symbol={s.symbol}
+                             civicGene={gene.civic ?? []} dataVersion={manifest?.data_version}
+                             closeHref={href(variantBase, s.symbol)} hrefFor={variantHref} />
+            {:else if tcga || tcgaFailed}
               <p class="variant"><b class="mono">{view.pchange}</b> is not among the mapped {s.symbol} variants.</p>
-            {:else if variant}
-              <MutationPanel {variant} {gene} {tcga} {refs} symbol={s.symbol} civicGene={gene.civic ?? []}
-                             dataVersion={manifest?.data_version}
-                             closeHref={href(variantBase, s.symbol)} onselect={selectVariant} />
+            {:else}
+              <p class="empty">Looking up {view.pchange}…</p>
             {/if}
           </div>
         {/key}
@@ -682,7 +688,11 @@
 
 {#if manifest}
   {@const src = manifest.sources}
+  {@const age = Math.floor((Date.now() - Date.parse(manifest.built)) / 864e5)}
   <footer>
+    {#if age > 14}
+      <p class="stale" role="status">Data last updated {age} days ago. They normally refresh weekly, so recent ClinVar changes may be missing.</p>
+    {/if}
     <p>
       Data <b class="mono">v{manifest.data_version}</b> · built {manifest.built.slice(0, 10)} ·
       composition curated by {comp?.version ? `B. Chick (${comp.version})` : 'B. Chick'}
@@ -873,6 +883,7 @@
   .studies .bar span { display: block; height: 8px; border-radius: 4px; background: var(--c-tcga); min-width: 2px; }
   .studies .num { text-align: right; width: 56px; padding-left: 8px; }
 
+  .stale { color: var(--ink); font-weight: 600; border-left: 3px solid var(--c-conf); padding-left: 10px; }
   .variant { margin: 12px 0 8px; padding: 14px 16px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
 
 

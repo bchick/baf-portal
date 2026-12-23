@@ -13,7 +13,7 @@
   import { ticks as niceTicks } from 'd3-array';
   import { classKey, CLASS_ORDER, CLASS_COLOR } from './colors.js';
 
-  let { gene, tcga = null, color = 'var(--accent)', selectedP = null, onselect = () => {},
+  let { gene, tcga = null, color = 'var(--accent)', selPos = null, onselect = () => {},
         awaitMorph = false, onready = () => {} } = $props();
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -121,14 +121,6 @@
   }));
   const somMax = $derived(Math.max(1, ...somBins.map((e) => e.n)));
   const germMax = $derived(Math.max(1, ...germBins.map((e) => e.n)));
-
-  // selected variant (from the route)
-  const selPos = $derived.by(() => {
-    if (!selectedP) return null;
-    const v = gene.variants.find((v) => v.p === selectedP || v.mane === selectedP)
-      ?? tcga?.variants.find((v) => v.p === selectedP || v.mane === selectedP);
-    return v?.pos ?? null;
-  });
 
   // ---- geometry ------------------------------------------------------------------
   let width = $state(0);             // measured; 0 until mounted so it never forces its parent wider
@@ -255,7 +247,7 @@
   }
   const resLabel = (p) => `${SEQ[p - 1] ?? '?'}${p}`;
   const binLabel = (e) => (e.from === e.to ? resLabel(e.from) : `residues ${e.from}–${e.to}`);
-  function pick(entry) { onselect(entry.vs[0]?.p ?? null); }
+  function pick(entry) { onselect(entry.vs[0]?.k ?? null); }
 
   // First click frames the domain; further clicks inside a framed domain dive
   // in at the cursor, so repeated clicks reach sequence level.

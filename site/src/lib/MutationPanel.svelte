@@ -14,8 +14,10 @@
   import { CLASS_COLOR, classKey } from './colors.js';
   import SuggestButton from './SuggestButton.svelte';
 
-  let { variant, gene, tcga = null, refs = {}, symbol, civicGene = [], closeHref, onselect = () => {},
+  // `found` is resolveVariant()'s answer for the link; `label` is what the link said.
+  let { found, index, label, gene, tcga = null, refs = {}, symbol, civicGene = [], closeHref, hrefFor,
         dataVersion = null } = $props();
+  const variant = $derived(found.record);
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const dur = reduce ? 0 : 260;
@@ -84,14 +86,15 @@
 
   // ---- same residue --------------------------------------------------------------
   const sameResidue = $derived.by(() => {
-    const m = new Map();
-    for (const v of gene.variants) if (v.pos === variant.pos && v.p) m.set(v.p, { p: v.p, key: classKey(v), n: 0 });
-    for (const v of tcga?.variants ?? []) if (v.pos === variant.pos && v.p) {
-      const e = m.get(v.p) ?? { p: v.p, key: null, n: 0 }; e.n += v.n_pat; m.set(v.p, e);
-    }
-    m.delete(variant.p);
-    return [...m.values()].sort((a, b) => b.n - a.n);
+    // One chip per allele: patients are never added up across alleles.
+    const here = new Set(found.alleles.map((r) => r.k));
+    return (index.byPos.get(variant.pos) ?? []).filter((r) => !here.has(r.k))
+      .sort((a, b) => (b.som?.n_pat ?? 0) - (a.som?.n_pat ?? 0));
   });
+  let showAllSame = $state(false);
+  const SAME_PREVIEW = 8;
+  const nameOf = (r) => oneLetter(r.p) ?? r.up?.id ?? r.g;
+  const classOf = (r) => (r.germ?.cv ? r.germ.cv.germ?.c ?? 'In ClinVar, no germline class' : r.germ ? 'UniProt' : 'TCGA only');
 
   const stars = (n) => '★'.repeat(n ?? 0) + '☆'.repeat(Math.max(0, 4 - (n ?? 0)));
   const pct = (x) => (100 * x).toFixed(x < 0.001 ? 3 : 2) + '%';
@@ -127,7 +130,7 @@
   <header class="mp-head">
     <div>
       <p class="eyebrow">{symbol} · residue {variant.pos}</p>
-      <h3 class="mono">{variant.p ?? variant.up?.desc}</h3>
+      <h3 class="mono">{variant.p ?? variant.up?.desc ?? variant.g}</h3>
       <p class="aliases">
         {#if short}<span class="mono">{short}</span>{/if}
         {#if variant.mane && variant.mane !== variant.p}<span class="mono" title="MANE Select numbering"> · MANE {variant.mane}</span>{/if}
@@ -136,7 +139,7 @@
     </div>
     <div class="head-actions">
       <SuggestButton ctx={() => ({
-        subject: `${symbol} · ${variant.p ?? variant.up?.desc}`, section: 'Variant details & evidence', dataVersion,
+        subject: `${symbol} · ${variant.p ?? variant.up?.desc ?? variant.g}`, section: 'Variant details & evidence', dataVersion,
         current: [`Genomic: ${variant.g ?? '-'}`, variant.mane && `MANE: ${variant.mane}`,
                   cv?.germ && `ClinVar: ${cv.germ.c} (${cv.germ.r})`, som && `TCGA: ${som.n_pat} patients`,
                   `Citations: tier 1 ${live(t1)}, tier 2 ${live(t2)}, tier 3 ${live(t3)}`].filter(Boolean).join('\n'),
@@ -144,6 +147,34 @@
       <a class="close" href={closeHref} aria-label="Close variant">×</a>
     </div>
   </header>
+
+  {#if found.numbering === 'mane'}
+    <p class="numbering"><span class="mono">{label}</span> is the MANE Select name. On UniProt numbering, used here,
+      it is <b class="mono">{variant.p ?? `residue ${variant.pos}`}</b>.</p>
+  {:else if found.others.length}
+    <p class="numbering"><span class="mono">{label}</span> is also the MANE Select name of a different variant:
+      {#each found.others as r, i (r.k)}{#if i}, {/if}<a class="mono" href={hrefFor(r)}>{r.p ?? r.id}</a>{/each}.</p>
+  {/if}
+  {#if found.idMissing}
+    <p class="numbering">The allele named in this link is not in this data version. Showing the closest match.</p>
+  {/if}
+
+  {#if found.alleles.length > 1}
+    <div class="alleles">
+      <p class="muted small">{found.alleles.length} different DNA changes give {variant.p}. Each is classified and counted separately.</p>
+      <ul>
+        {#each found.alleles as r (r.k)}
+          <li>
+            <a href={hrefFor(r)} aria-current={r.k === variant.k ? 'true' : undefined}>
+              <i style:background={r.germ ? CLASS_COLOR[classKey(r.germ)] : CLASS_COLOR.TCGA}></i>
+              <span class="mono">{r.id.startsWith('VCV') ? r.id : r.g ?? r.id}</span>
+              <span class="muted">{classOf(r)}{#if r.som}{' · '}{r.som.n_pat} TCGA patient{r.som.n_pat === 1 ? '' : 's'}{/if}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
 
   <!-- classification strip -->
   <div class="class-strip">
@@ -190,11 +221,14 @@
   {#if sameResidue.length}
     <div class="same">
       <span class="muted small">Same residue:</span>
-      {#each sameResidue.slice(0, 8) as v (v.p)}
-        <button class="chip" onclick={() => onselect(v.p)}>
-          {#if v.key}<i style:background={CLASS_COLOR[v.key]}></i>{/if}<span class="mono">{oneLetter(v.p)}</span>{#if v.n}<span class="muted num"> ×{v.n}</span>{/if}
-        </button>
+      {#each showAllSame ? sameResidue : sameResidue.slice(0, SAME_PREVIEW) as r (r.k)}
+        <a class="chip" href={hrefFor(r)} title="{r.g ?? r.id} · {classOf(r)}">
+          {#if r.germ}<i style:background={CLASS_COLOR[classKey(r.germ)]}></i>{/if}<span class="mono">{nameOf(r)}</span>{#if r.som}<span class="muted num"> ×{r.som.n_pat}</span>{/if}
+        </a>
       {/each}
+      {#if sameResidue.length > SAME_PREVIEW}
+        <button class="more" onclick={() => (showAllSame = !showAllSame)}>{showAllSame ? 'Show fewer' : `Show all ${sameResidue.length}`}</button>
+      {/if}
     </div>
   {/if}
 
@@ -350,7 +384,16 @@
   .studies .chip { font-size: 11.5px; padding: 0 8px; }
 
   .same { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-bottom: 12px; }
-  .same .chip { cursor: pointer; font-size: 12px; }
+  .same .chip { cursor: pointer; font-size: 12px; color: var(--ink); }
+  .same .more { margin: 0; }
+  .numbering { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+  .alleles { padding-top: 6px; }
+  .alleles ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; max-height: 190px; overflow-y: auto; }
+  .alleles a { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 26px; padding: 2px 8px;
+    border-radius: 7px; font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
+  .alleles a:hover { background: var(--bg-2); text-decoration: none; }
+  .alleles a[aria-current] { background: var(--bg-2); font-weight: 600; }
+  .alleles i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .same .chip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
   .evidence { border-top: 1px solid var(--line); padding-top: 12px; padding-bottom: 6px; }
