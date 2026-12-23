@@ -199,6 +199,10 @@
       profiled for that gene. Intervals are 95% Wilson score intervals. Per-cancer rows show studies with at least
       50 profiled patients.
     </p>
+    <p>
+      The rate can include more mutations than the domain map draws. A splice-site call often lies in an intron, where
+      no residue of the protein changes. It counts towards the rate, but has no position to be drawn at.
+    </p>
   </section>
 
   <section id="about-sources">

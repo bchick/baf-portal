@@ -9,6 +9,7 @@
   // The residue window is a spring: drag to pan, Ctrl/Cmd-scroll to zoom,
   // click a domain to fly to it, double-click to zoom in. Letters appear when
   // zoomed to sequence level.
+  import { untrack } from 'svelte';
   import { Spring } from 'svelte/motion';
   import { ticks as niceTicks } from 'd3-array';
   import { classKey, CLASS_ORDER, CLASS_COLOR } from './colors.js';
@@ -19,10 +20,14 @@
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const L = $derived(gene.uniprot.length);
   const SEQ = $derived(gene.uniprot.sequence);
+  // Stop-lost variants sit on the stop codon, one past the last residue, so the
+  // map gets one extra position when a gene has any.
+  const END = $derived([...gene.variants, ...(tcga?.variants ?? [])].some((v) => v.pos > L) ? L + 1 : L);
   const SHOWN = new Set(['missense', 'truncating', 'inframe', 'splice', 'stop_lost']);
-  const SOM = ['missense', 'truncating', 'inframe'];
-  const SOM_COLOR = { missense: 'var(--c-mis)', truncating: 'var(--c-trunc)', inframe: 'var(--c-inframe)' };
-  const SOM_LABEL = { missense: 'Missense', truncating: 'Truncating', inframe: 'In-frame' };
+  const SOM = ['missense', 'truncating', 'inframe', 'splice', 'stop_lost'];
+  const SOM_COLOR = { missense: 'var(--c-mis)', truncating: 'var(--c-trunc)', inframe: 'var(--c-inframe)',
+                      splice: 'var(--c-splice)', stop_lost: 'var(--c-stoplost)' };
+  const SOM_LABEL = { missense: 'Missense', truncating: 'Truncating', inframe: 'In-frame', splice: 'Splice', stop_lost: 'Stop lost' };
 
   // Short community names for long Pfam / UniProt domain names.
   const TINY = { 'ATPase lobe 1': 'L1', 'ATPase lobe 2': 'L2', 'BAF250 C': 'C', 'WH DBD': 'DBD', 'Bromo': 'Br' };
@@ -50,14 +55,14 @@
   const disordered = $derived(gene.features.filter((f) => f.type === 'Region' && f.desc === 'Disordered'));
   const motifs = $derived(gene.features.filter((f) => f.type === 'Motif'));
 
-  let on = $state(new Set(['missense', 'truncating', 'inframe', 'P/LP', 'Conflicting', 'B/LB', 'Other']));
+  let on = $state(new Set([...SOM, 'P/LP', 'Conflicting', 'B/LB', 'Other']));
   function toggle(k) { const s = new Set(on); s.has(k) ? s.delete(k) : s.add(k); on = s; }
 
   const somatic = $derived.by(() => {
     const m = new Map();
     for (const v of tcga?.variants ?? []) {
       if (!SOM.includes(v.cls)) continue;
-      const e = m.get(v.pos) ?? { pos: v.pos, n: 0, by: { missense: 0, truncating: 0, inframe: 0 }, vs: [] };
+      const e = m.get(v.pos) ?? { pos: v.pos, n: 0, by: Object.fromEntries(SOM.map((k) => [k, 0])), vs: [] };
       e.by[v.cls] += v.n_pat; e.vs.push(v); m.set(v.pos, e);
     }
     return [...m.values()].map((e) => {
@@ -148,11 +153,16 @@
   $effect(() => {
     if (gene === lastGene) return;
     lastGene = gene;
-    win.set([0.5, L + 0.5], { instant: true });
+    win.set([0.5, END + 0.5], { instant: true });
     clearTimeout(fallback);
     if (awaitMorph) { veiled = true; fallback = setTimeout(playIntro, 2400); } else playIntro();
   });
   $effect(() => () => clearTimeout(fallback));
+  // TCGA data can arrive later and add the stop codon: widen an unzoomed view to show it.
+  $effect(() => {
+    const end = END;
+    untrack(() => { const [a, b] = win.target; if (a <= 0.5 && b === L + 0.5 && end > L) win.set([0.5, end + 0.5], { instant: true }); });
+  });
 
   // Morph target API: page coordinates of a residue on the backbone, read
   // fresh each frame because the panel may still be sliding in.
@@ -174,11 +184,11 @@
   const x0 = $derived(win.current[0]), x1 = $derived(win.current[1]);
   const x = (p) => M.l + ((p - x0) / (x1 - x0)) * iw;
   const pxPerAa = $derived(iw / (x1 - x0));
-  const zoomed = $derived(win.target[1] - win.target[0] < L - 1);
+  const zoomed = $derived(win.target[1] - win.target[0] < END - 1);
 
   function clampWin([a, b]) {
-    let span = Math.max(20, Math.min(L, b - a));
-    let s = Math.max(0.5, Math.min(L + 0.5 - span, a));
+    let span = Math.max(20, Math.min(END, b - a));
+    let s = Math.max(0.5, Math.min(END + 0.5 - span, a));
     return [s, s + span];
   }
   function fly(a, b) { win.set(clampWin([a, b]), { instant: reduce }); }
@@ -234,7 +244,7 @@
   function ovMove(e, force = false) {
     if (!force && !(e.buttons & 1)) return;
     const r = svg.getBoundingClientRect();
-    const c = 0.5 + ((e.clientX - r.left - M.l) / iw) * L;
+    const c = 0.5 + ((e.clientX - r.left - M.l) / iw) * END;
     const [a, b] = win.target, h = (b - a) / 2;
     win.set(clampWin([c - h, c + h]), { instant: e.type === 'pointermove' });
   }
@@ -245,7 +255,7 @@
     const r = svg.getBoundingClientRect();
     tip = { kind, entry, x: e.clientX - r.left, y: e.clientY - r.top };
   }
-  const resLabel = (p) => `${SEQ[p - 1] ?? '?'}${p}`;
+  const resLabel = (p) => (p === L + 1 ? `stop codon (${p})` : `${SEQ[p - 1] ?? '?'}${p}`);
   const binLabel = (e) => (e.from === e.to ? resLabel(e.from) : `residues ${e.from}–${e.to}`);
   function pick(entry) { onselect(entry.vs[0]?.k ?? null); }
 
@@ -265,7 +275,7 @@
   <div class="toolbar">
     <div class="chips" role="group" aria-label="Somatic classes">
       <span class="grp has-tip" use:hoverTip={'Somatic mutations in tumours from the TCGA PanCancer Atlas (via cBioPortal)'}>TCGA</span>
-      {#each SOM as k}
+      {#each SOM.filter((k) => counts[k] || (k !== 'splice' && k !== 'stop_lost')) as k (k)}
         <button class="chip" class:off={!on.has(k)} onclick={() => toggle(k)} aria-pressed={on.has(k)} use:hoverTip={SOM_TIP[k]}>
           <i style:background={SOM_COLOR[k]}></i>{SOM_LABEL[k]} <span class="num">{counts[k]}</span>
         </button>
@@ -362,9 +372,9 @@
     <g class="ov" onpointerdown={(e) => ovMove(e, true)} onpointermove={ovMove}>
       <rect x={M.l} y={Y_OV} width={iw} height="8" rx="4" class="ov-bg" />
       {#each domains as d}
-        <rect x={M.l + ((d.start - 0.5) / L) * iw} y={Y_OV + 1} width={((d.end - d.start + 1) / L) * iw} height="6" rx="2" fill={color} opacity="0.55" />
+        <rect x={M.l + ((d.start - 0.5) / END) * iw} y={Y_OV + 1} width={((d.end - d.start + 1) / END) * iw} height="6" rx="2" fill={color} opacity="0.55" />
       {/each}
-      <rect x={M.l + ((x0 - 0.5) / L) * iw} y={Y_OV - 2} width={Math.max(4, ((x1 - x0) / L) * iw)} height="12" rx="5" class="ov-win" />
+      <rect x={M.l + ((x0 - 0.5) / END) * iw} y={Y_OV - 2} width={Math.max(4, ((x1 - x0) / END) * iw)} height="12" rx="5" class="ov-win" />
     </g>
   </svg>
 
@@ -379,7 +389,7 @@
           <span class="muted"> · {tip.entry.n} TCGA patient{tip.entry.n === 1 ? '' : 's'}</span>
           <ul>
             {#each tip.entry.vs.slice(0, 4) as v}
-              <li><i style:background={SOM_COLOR[v.cls]}></i><span class="mono">{v.p}</span> <span class="muted">×{v.n_pat}</span></li>
+              <li><i style:background={SOM_COLOR[v.cls]}></i><span class="mono">{v.p ?? v.cbio_pc?.[0] ?? v.g}</span> <span class="muted">×{v.n_pat}</span></li>
             {/each}
           </ul>
         {:else}
@@ -398,7 +408,7 @@
 
   <div class="foot">
     <span class="muted small">Drag to pan · {navigator.platform?.includes('Mac') ? '⌘' : 'Ctrl'}-scroll or double-click to zoom · click a domain to fly to it</span>
-    {#if zoomed}<button class="btn small-btn" onclick={() => fly(0.5, L + 0.5)}>Reset <span class="num">1–{L}</span></button>{/if}
+    {#if zoomed}<button class="btn small-btn" onclick={() => fly(0.5, END + 0.5)}>Reset <span class="num">1–{L}</span></button>{/if}
   </div>
 </div>
 
