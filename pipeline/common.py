@@ -107,6 +107,7 @@ def fetch(url: str, *, params=None, json_body=None, data=None, method="GET",
     host = url.split("/")[2]
     h = {"Accept": "application/json"} if as_json else {}
     h.update(headers or {})
+    fault = ""
     for attempt in range(retries):
         _throttle(host)
         try:
@@ -120,11 +121,18 @@ def fetch(url: str, *, params=None, json_body=None, data=None, method="GET",
             continue
         r.raise_for_status()
         txt = r.text
+        if as_json:             # parse before caching: an outage page must never reach the cache
+            try:
+                out = json.loads(txt)
+            except ValueError:  # cBioPortal redirects its API to an HTML status page, sent as 200
+                fault = f"HTTP {r.status_code} but not JSON (outage page?) from {r.url}"
+                time.sleep(_backoff(attempt))
+                continue
         path.parent.mkdir(parents=True, exist_ok=True)
         with gzip.open(path, "wt") as fh:
             fh.write(txt)
-        return json.loads(txt) if as_json else txt
-    raise RuntimeError(f"failed after {retries} attempts: {method} {url} {params}")
+        return out if as_json else txt
+    raise RuntimeError(f"failed after {retries} attempts: {method} {url} {params}" + (f"; last: {fault}" if fault else ""))
 
 
 def chunks(seq, n):

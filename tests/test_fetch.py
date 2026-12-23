@@ -43,3 +43,14 @@ def test_real_404_fails_at_once(server, body):
     with pytest.raises(requests.HTTPError):
         common.fetch("https://example.org/x")
     assert len(calls) == 1
+
+
+def test_html_outage_page_is_retried_and_never_cached(server, tmp_path):
+    """cBioPortal, 2026-12-22: API calls answered 200 with an HTML status page."""
+    queue, calls = server
+    queue += [_response(200, "<!doctype html><title>Service status</title>")] * 8
+    with pytest.raises(RuntimeError, match="not JSON"):
+        common.fetch("https://example.org/x")
+    assert len(calls) == 8 and not list(tmp_path.rglob("*.gz"))
+    queue += [_response(200, '{"ok": 1}')]
+    assert common.fetch("https://example.org/x") == {"ok": 1}
