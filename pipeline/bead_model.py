@@ -191,6 +191,17 @@ def write_atoms(name: str, chains_sorted: list) -> int:
     return n
 
 
+def resolved_ranges(res: list[int], beads: list, chain: int) -> list[list[int]]:
+    """UniProt residues with a bead on this chain, as inclusive [first, last] runs."""
+    out: list[list[int]] = []
+    for r in sorted({r for r, i in zip(res, beads[3::4]) if r and i == chain}):
+        if out and r == out[-1][1] + 1:
+            out[-1][1] = r
+        else:
+            out.append([r, r])
+    return out
+
+
 def export(name: str, pdb: str, pmid: str, chains: dict, ghosts: list, rmsd: float | None,
            numbering: dict[str, dict]) -> dict:
     out_chains, beads, res = [], [], []
@@ -223,7 +234,9 @@ def export(name: str, pdb: str, pmid: str, chains: dict, ghosts: list, rmsd: flo
             print(f"  {pdb} {cid} {chains[cid]['symbol']}: {n['coverage']:.0%} of beads aligned; SIFTS agrees on {sa}")
     meta = {"complex": name, "pdb": pdb, "pmid": pmid,
             "chains": [{"symbol": c["symbol"], "kind": c["kind"], "tier": c["tier"],
-                        **({"source_pdb": c["source"]["pdb"]} if "source" in c else {})} for c in out_chains],
+                        **({"source_pdb": c["source"]["pdb"]} if "source" in c else {}),
+                        **({"resolved": resolved_ranges(res, beads, i)} if c["kind"] == "subunit" else {})}
+                       for i, c in enumerate(out_chains)],
             "ghosts": ghosts, "atoms": n_atoms}
     print(f"{name} {pdb}: {len(out_chains)} chains, {len(beads) // 4} beads, {n_atoms} atoms, "
           f"{sum(1 for r in res if r)} mapped to UniProt"

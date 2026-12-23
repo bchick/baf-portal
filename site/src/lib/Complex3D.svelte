@@ -26,6 +26,7 @@
   let {
     model, mode = 'complex', selected = null, highlight = null, complex = null,
     onpick = () => {}, onhover = () => {}, onmorphsource = () => {}, onglfail = () => {},
+    residue = null, residueLabel = '',   // variant's residue on the selected subunit, pinned if modelled
     paused = false,   // hidden behind the cartoon: render nothing (unseen frames are not paced)
   } = $props();
 
@@ -167,6 +168,44 @@
     return out;
   }
 
+  // The selected variant's residue: every copy on the subunit's own chains. A
+  // paralog's chain is numbered differently, so it is never searched.
+  function pinsOf(p) {
+    if (mode !== 'complex' || !selected || !residue) return [];
+    if (p.pins?.sym === selected && p.pins.residue === residue) return p.pins.at;
+    const at = [];
+    for (let i = 0; i < p.n; i++)
+      if (p.res[i] === residue && p.chains[p.beads[4 * i + 3]].symbol === selected) at.push(i);
+    p.pins = { sym: selected, residue, at };
+    return at;
+  }
+  // Beads lying between a pinned bead and the viewer, for a view rotation `m`.
+  function blockers(p, i, m, off) {
+    const b = p.beads, c = b[4 * i + 3];
+    const x = b[4 * i] + off[3 * c], y = b[4 * i + 1] + off[3 * c + 1], z = b[4 * i + 2] + off[3 * c + 2];
+    let n = 0;
+    for (let j = 0; j < p.n; j++) {
+      const d = b[4 * j + 3], dx = b[4 * j] + off[3 * d] - x, dy = b[4 * j + 1] + off[3 * d + 1] - y, dz = b[4 * j + 2] + off[3 * d + 2] - z;
+      if (m[2] * dx + m[5] * dy + m[8] * dz < 5) continue;
+      const X = m[0] * dx + m[3] * dy + m[6] * dz, Y = m[1] * dx + m[4] * dy + m[7] * dz;
+      if (X * X + Y * Y < 20) n++;
+    }
+    return n;
+  }
+  // The view with the fewest beads in front of the pin; among equals, the one
+  // needing the smallest turn.
+  function faceResidue(p, i) {
+    const off = new Float32Array(MAXC * 3);
+    for (const c of p.chains) explodeOffset(p, c, EXPLODE, off);
+    let best = null;
+    for (const pitch of [-0.08, -0.6, 0.45]) for (let k = -12; k < 12; k++) {
+      const yaw = S.yaw.v + (k * TAU) / 24;
+      const cost = blockers(p, i, rotation(yaw, pitch), off) + Math.abs(k) * 0.08 + Math.abs(pitch + 0.08);
+      if (!best || cost < best.cost) best = { cost, yaw, pitch };
+    }
+    return best;
+  }
+
   let userYaw = 0, userPitch = -0.05;
   // Retarget springs whenever mode / selection / model change.
   $effect(() => {
@@ -193,6 +232,14 @@
       S.pitch.t = -0.08;
       S.zoom.t = Math.max(1.35, Math.min(2.4, (0.72 * p.R) / Math.max(f.ext, 25)));
       [S.tx.t, S.ty.t, S.tz.t] = f.cen;
+      const pins = pinsOf(p);
+      if (pins.length) {
+        // centre between the subunit and the residue, so both stay in view
+        const b = pins[0];
+        [S.tx.t, S.ty.t, S.tz.t] = f.cen.map((v, k) => (v + p.beads[4 * b + k]) / 2);
+        const view = faceResidue(p, b);
+        S.yaw.t = view.yaw; S.pitch.t = view.pitch;
+      }
       S.explode.t = 1; S.focus.t = 1; S.labels.t = 1;
     } else {
       S.yaw.t = TAU * Math.round(S.yaw.v / TAU) + userYaw;   // settle to the layout's front view
@@ -414,10 +461,12 @@
   }
 
   // ---- camera ----------------------------------------------------------------------
+  function rotation(yaw, pitch) {   // Rx(pitch) * Ry(yaw), column-major for GLSL
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    return [cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy];
+  }
   function camera(p) {
-    const cy = Math.cos(S.yaw.v), sy = Math.sin(S.yaw.v), cp = Math.cos(S.pitch.v), sp = Math.sin(S.pitch.v);
-    // rot = Rx(pitch) * Ry(yaw), column-major for GLSL
-    const m = [cy, sp * sy, -cp * sy, 0, cp, sp, sy, -sp * cy, cp * cy];
+    const m = rotation(S.yaw.v, S.pitch.v);
     const scale = (Math.min(W, H) * 0.47 * S.zoom.v) / p.R;
     return { m, scale, F: p.R * 5, t: [S.tx.v, S.ty.v, S.tz.v] };
   }
@@ -430,19 +479,22 @@
   }
 
   // per-chain explode offsets (away from the focus point) and hover easing
+  function explodeOffset(p, c, e, off) {
+    let ox = 0, oy = 0, oz = 0;
+    if (e > 0.01 && !p.act[c.i]) {
+      const d = [c.centroid[0] - S.tx.t, c.centroid[1] - S.ty.t, c.centroid[2] - S.tz.t];
+      const dn = Math.hypot(...d) || 1;
+      ox = (d[0] / dn) * e; oy = (d[1] / dn) * e; oz = (d[2] / dn) * e;
+    }
+    off[3 * c.i] = ox; off[3 * c.i + 1] = oy; off[3 * c.i + 2] = oz;
+  }
   function animateChains(p, dt) {
     const e = S.explode.v * EXPLODE;
     const hs = hoverSym ?? highlight;
     const hm = hs ? new Set(slotMates(hs)) : null;
     let busy = false;
     for (const c of p.chains) {
-      let ox = 0, oy = 0, oz = 0;
-      if (e > 0.01 && !p.act[c.i]) {
-        const d = [c.centroid[0] - S.tx.t, c.centroid[1] - S.ty.t, c.centroid[2] - S.tz.t];
-        const dn = Math.hypot(...d) || 1;
-        ox = (d[0] / dn) * e; oy = (d[1] / dn) * e; oz = (d[2] / dn) * e;
-      }
-      p.off[3 * c.i] = ox; p.off[3 * c.i + 1] = oy; p.off[3 * c.i + 2] = oz;
+      explodeOffset(p, c, e, p.off);
       const target = hm && c.kind === 'subunit' && hm.has(c.symbol) ? 1 : 0;
       const h = p.hover[c.i];
       p.hover[c.i] = reduce ? target : h + (target - h) * (1 - Math.exp(-dt * 16));
@@ -628,6 +680,7 @@
     inkCtx.clearRect(0, 0, ink.width, ink.height);
     const shown = pB && swapT > 0.5 ? pB : pA;
     ghosts(shown, camera(shown));
+    drawPins(shown, camera(shown));
     if (pB) {
       const gr = inkCtx.createLinearGradient(0, (scan - 14) * PR, 0, (scan + 14) * PR);
       gr.addColorStop(0, 'rgba(60,200,210,0)'); gr.addColorStop(0.5, 'rgba(90,220,230,0.9)'); gr.addColorStop(1, 'rgba(60,200,210,0)');
@@ -656,6 +709,34 @@
       inkCtx.restore();
       ghostHits.push({ x: sx, y: sy, r, sym: g.members[0] });
     }
+  }
+
+  // Marker on the pinned residue: solid in the open, faint and dashed when other
+  // parts of the model are in front of it.
+  let pinEl = $state();
+  function drawPins(p, cam) {
+    const pins = pinsOf(p);
+    if (pinEl) pinEl.style.opacity = pins.length ? '1' : '0';
+    pins.forEach((i, n) => {
+      const c = p.beads[4 * i + 3];
+      const [sx, sy, , k] = proj(cam, p.beads[4 * i] + p.off[3 * c], p.beads[4 * i + 1] + p.off[3 * c + 1], p.beads[4 * i + 2] + p.off[3 * c + 2]);
+      const hidden = blockers(p, i, cam.m, p.off) > 1;
+      const r = Math.max(7, BEAD * 1.5 * cam.scale * k);
+      const ring = (w, style) => { inkCtx.lineWidth = w * PR; inkCtx.strokeStyle = style; inkCtx.beginPath(); inkCtx.arc(sx * PR, sy * PR, r * PR, 0, TAU); inkCtx.stroke(); };
+      const rgb = (v) => `rgb(${v.map((q) => Math.round(q * 255)).join(',')})`;
+      inkCtx.save();
+      inkCtx.globalAlpha = S.focus.v * (hidden ? 0.5 : 1);
+      if (hidden) inkCtx.setLineDash([4 * PR, 3 * PR]);
+      ring(6, rgb(pal.bg)); ring(3, rgb(pal.ink));
+      inkCtx.restore();
+      if (n === 0 && pinEl) {
+        // the subunit's own label sits across the centre of the view: keep to this side
+        const below = sy > H / 2;
+        pinEl.style.transform = `translate(${sx}px, ${sy + (below ? r + 6 : -r - 6)}px) translate(-50%, ${below ? 0 : -100}%)`;
+        pinEl.style.opacity = String(S.focus.v * (hidden ? 0.65 : 1));
+        pinEl.dataset.hidden = hidden;
+      }
+    });
   }
 
   // Labels: DOM overlay, positioned every frame without touching Svelte state.
@@ -723,6 +804,7 @@
               class:on={activeSet.has(sym)} class:hot={hoverSym === sym || highlight === sym}
               class:off={mode === 'complex' && selected && !activeSet.has(sym) && hoverSym !== sym}>{sym}</span>
       {/each}
+      {#if residue}<span class="lbl pin" bind:this={pinEl}>{residueLabel}</span>{/if}
     </div>
     {#if mode === 'complex' && cur.src.chains.some((c) => c.source)}
       <p class="borrowed">
@@ -773,6 +855,7 @@
   }
   .lbl.on { font-size: 15px; padding: 3px 10px; background: var(--ink); color: var(--bg); }
   .lbl.hot { scale: 1.12; background: var(--surface); box-shadow: 0 3px 12px rgb(0 0 0 / 22%); }
+  .lbl.pin { font-family: var(--mono); border: 2px solid var(--ink); background: var(--surface); }
   .lbl.off { visibility: hidden; }
   .unresolved {
     position: absolute; left: 0; right: 0; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px;

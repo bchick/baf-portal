@@ -16,7 +16,7 @@
 
   // `found` is resolveVariant()'s answer for the link; `label` is what the link said.
   let { found, index, label, gene, tcga = null, refs = {}, symbol, civicGene = [], closeHref, hrefFor,
-        dataVersion = null } = $props();
+        dataVersion = null, located = null, onshow3d = null } = $props();
   const variant = $derived(found.record);
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -174,6 +174,11 @@
         {/each}
       </ul>
     </div>
+  {/if}
+
+  {#if located}
+    <p class="numbering">{located.text}
+      {#if located.state === 'resolved' && onshow3d}<button class="more" onclick={onshow3d}>Show in 3D</button>{/if}</p>
   {/if}
 
   <!-- classification strip -->

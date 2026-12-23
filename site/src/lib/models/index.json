@@ -47,52 +47,248 @@
    {
     "symbol": "SMARCA4",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      350,
+      388
+     ],
+     [
+      396,
+      517
+     ],
+     [
+      755,
+      798
+     ],
+     [
+      806,
+      826
+     ],
+     [
+      831,
+      942
+     ],
+     [
+      969,
+      980
+     ],
+     [
+      990,
+      1014
+     ],
+     [
+      1038,
+      1059
+     ],
+     [
+      1074,
+      1120
+     ],
+     [
+      1150,
+      1207
+     ],
+     [
+      1299,
+      1325
+     ],
+     [
+      1345,
+      1366
+     ]
+    ]
    },
    {
     "symbol": "ACTL6A",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      12,
+      44
+     ],
+     [
+      68,
+      215
+     ],
+     [
+      246,
+      284
+     ],
+     [
+      293,
+      311
+     ],
+     [
+      323,
+      417
+     ]
+    ]
    },
    {
     "symbol": "ACTB",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      2,
+      12
+     ],
+     [
+      17,
+      32
+     ],
+     [
+      79,
+      92
+     ],
+     [
+      97,
+      372
+     ]
+    ]
    },
    {
     "symbol": "ARID1A",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      1639,
+      1746
+     ],
+     [
+      1802,
+      1861
+     ],
+     [
+      1953,
+      2025
+     ],
+     [
+      2047,
+      2210
+     ],
+     [
+      2225,
+      2285
+     ]
+    ]
    },
    {
     "symbol": "SMARCB1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      7,
+      67
+     ],
+     [
+      78,
+      101
+     ],
+     [
+      172,
+      249
+     ],
+     [
+      257,
+      326
+     ],
+     [
+      332,
+      381
+     ]
+    ]
    },
    {
     "symbol": "SMARCC2",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      423,
+      515
+     ],
+     [
+      602,
+      641
+     ],
+     [
+      671,
+      703
+     ],
+     [
+      858,
+      952
+     ]
+    ]
    },
    {
     "symbol": "SMARCC2",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      423,
+      545
+     ],
+     [
+      598,
+      651
+     ],
+     [
+      656,
+      717
+     ],
+     [
+      867,
+      952
+     ]
+    ]
    },
    {
     "symbol": "SMARCD1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      125,
+      177
+     ],
+     [
+      291,
+      369
+     ],
+     [
+      399,
+      505
+     ]
+    ]
    },
    {
     "symbol": "SMARCE1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      172,
+      276
+     ]
+    ]
    },
    {
     "symbol": "DPF2",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      13,
+      82
+     ]
+    ]
    },
    {
     "symbol": "DNA",
@@ -108,7 +304,17 @@
     "symbol": "BCL7A",
     "kind": "subunit",
     "tier": "placed",
-    "source_pdb": "9WBZ"
+    "source_pdb": "9WBZ",
+    "resolved": [
+     [
+      6,
+      22
+     ],
+     [
+      26,
+      52
+     ]
+    ]
    }
   ],
   "ghosts": [
@@ -135,7 +341,37 @@
    {
     "symbol": "SMARCA4",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      167,
+      204
+     ],
+     [
+      362,
+      517
+     ],
+     [
+      540,
+      557
+     ],
+     [
+      731,
+      1022
+     ],
+     [
+      1031,
+      1258
+     ],
+     [
+      1292,
+      1349
+     ],
+     [
+      1364,
+      1382
+     ]
+    ]
    },
    {
     "symbol": "H4_XENLA",
@@ -195,27 +431,109 @@
    {
     "symbol": "ACTL6A",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      12,
+      44
+     ],
+     [
+      68,
+      215
+     ],
+     [
+      246,
+      284
+     ],
+     [
+      293,
+      311
+     ],
+     [
+      323,
+      417
+     ]
+    ]
    },
    {
     "symbol": "ACTB",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      2,
+      12
+     ],
+     [
+      17,
+      32
+     ],
+     [
+      79,
+      92
+     ],
+     [
+      97,
+      372
+     ]
+    ]
    },
    {
     "symbol": "ARID2",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      16,
+      114
+     ],
+     [
+      126,
+      250
+     ],
+     [
+      268,
+      470
+     ],
+     [
+      515,
+      522
+     ],
+     [
+      1757,
+      1821
+     ]
+    ]
    },
    {
     "symbol": "PHF10",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      197,
+      288
+     ]
+    ]
    },
    {
     "symbol": "BRD7",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      132,
+      248
+     ],
+     [
+      367,
+      433
+     ],
+     [
+      536,
+      618
+     ]
+    ]
    },
    {
     "symbol": "U",
@@ -225,38 +543,112 @@
    {
     "symbol": "SMARCB1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      137,
+      249
+     ],
+     [
+      257,
+      381
+     ]
+    ]
    },
    {
     "symbol": "SMARCC2",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      417,
+      515
+     ],
+     [
+      598,
+      651
+     ],
+     [
+      858,
+      952
+     ]
+    ]
    },
    {
     "symbol": "SMARCC2",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      423,
+      546
+     ],
+     [
+      600,
+      647
+     ],
+     [
+      868,
+      947
+     ]
+    ]
    },
    {
     "symbol": "SMARCD1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      126,
+      177
+     ],
+     [
+      291,
+      369
+     ],
+     [
+      399,
+      512
+     ]
+    ]
    },
    {
     "symbol": "SMARCE1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      185,
+      276
+     ]
+    ]
    },
    {
     "symbol": "PBRM1",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      1590,
+      1681
+     ]
+    ]
    },
    {
     "symbol": "BCL7A",
     "kind": "subunit",
     "tier": "placed",
-    "source_pdb": "9WBZ"
+    "source_pdb": "9WBZ",
+    "resolved": [
+     [
+      6,
+      22
+     ],
+     [
+      26,
+      52
+     ]
+    ]
    }
   ],
   "ghosts": [],
@@ -270,7 +662,33 @@
    {
     "symbol": "SMARCA4",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      454,
+      517
+     ],
+     [
+      540,
+      559
+     ],
+     [
+      731,
+      1022
+     ],
+     [
+      1031,
+      1258
+     ],
+     [
+      1292,
+      1349
+     ],
+     [
+      1364,
+      1382
+     ]
+    ]
    },
    {
     "symbol": "H4_XENLA",
@@ -325,17 +743,39 @@
    {
     "symbol": "ACTB",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      1,
+      375
+     ]
+    ]
    },
    {
     "symbol": "ACTL6A",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      3,
+      429
+     ]
+    ]
    },
    {
     "symbol": "BCL7A",
     "kind": "subunit",
-    "tier": "experimental"
+    "tier": "experimental",
+    "resolved": [
+     [
+      6,
+      22
+     ],
+     [
+      26,
+      52
+     ]
+    ]
    }
   ],
   "ghosts": [

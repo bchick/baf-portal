@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|errors|keys|phone|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|keys|phone|pin|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -204,6 +204,49 @@ if (part('phone')) {
   console.log('phone'.padEnd(16), [...why, ...errs].join(' | ') || 'ok');
   await ctx.close();
 }
+
+// A variant's residue: pinned on its own chain and turned into view, or a sentence
+// saying why it is not. Reduced motion, so the camera is already in place.
+if (part('pin')) await Promise.all([
+  ['pin-smarca4', 'cBAF/SMARCA4/p.Arg1192His', 'Arg1192', 'Residue 1192 is resolved in PDB 6LTJ.'],
+  ['pin-pbaf', 'PBAF/SMARCA4/p.Arg1192His', 'Arg1192', 'Residue 1192 is resolved in PDB'],
+  ['pin-gap', 'cBAF/ARID1A', null, 'is not resolved in PDB 6LTJ.', 'gap'],
+  ['pin-paralog', 'cBAF/SMARCA2', null, 'models SMARCA4 here, not SMARCA2', 'any'],
+  ['pin-cartoon', 'cBAF/SMARCA4/p.Arg1192His', 'Arg1192', 'Residue 1192 is resolved in PDB 6LTJ.', 'cartoon'],
+].map(async ([name, path, label, text, how]) => {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 1000 }, reducedMotion: 'reduce' });
+  const p = await ctx.newPage(), why = [];
+  p.on('pageerror', (e) => why.push(e.message));
+  if (how === 'cartoon') await p.addInitScript(() => localStorage.getItem('stageView') ?? localStorage.setItem('stageView', 'cartoon'));
+  if (how === 'gap' || how === 'any') {     // take a variant from the data, which changes weekly
+    const { version: ver } = await (await fetch(BASE + 'data/latest.json')).json();
+    const gene = path.split('/')[1], all = (await (await fetch(`${BASE}data/v${ver.replace(/^v/, '')}/${gene}.json`)).json()).variants;
+    const x = all.find((r) => /^p\.[A-Z][a-z]{2}\d+[A-Z][a-z]{2}$/.test(r.p ?? '') && (how === 'any' || (r.pos > 1000 && r.pos < 1100)));
+    path += '/' + x.p;
+  }
+  try {
+    await p.goto(BASE + '#/' + path);
+    const note = p.locator('.numbering', { hasText: text });
+    await note.waitFor({ timeout: 30000 });
+    if (how === 'cartoon') await note.getByRole('button', { name: 'Show in 3D' }).click();
+    if (label) {
+      const pin = p.locator('.lbl.pin', { hasText: label });
+      await pin.waitFor({ timeout: 30000 });
+      await p.waitForFunction(() => +document.querySelector('.lbl.pin').style.opacity > 0, null, { timeout: 40000 });
+      await p.waitForTimeout(1500);
+      const [l, st, hidden] = await p.evaluate(() => {
+        const e = document.querySelector('.lbl.pin');
+        return [e.getBoundingClientRect().toJSON(), document.querySelector('.stage3d').getBoundingClientRect().toJSON(), e.dataset.hidden];
+      });
+      if (l.left < st.left || l.right > st.right || l.top < st.top || l.bottom > st.bottom) why.push('marker outside the stage');
+      if (hidden === 'true') why.push('residue is behind other parts of the model');
+    } else if (await p.locator('.lbl.pin').count()) why.push('marker drawn for a residue that is not modelled');
+    await p.screenshot({ path: `${OUT}/${name}.png` });
+  } catch (e) { why.push(e.message.split('\n')[0]); }
+  if (why.length) bad++;
+  console.log(name.padEnd(16), why.join(' | ') || 'ok');
+  await ctx.close();
+}));
 
 // Frame rate while spinning on the select screen (real clock).
 if (part('fps')) {

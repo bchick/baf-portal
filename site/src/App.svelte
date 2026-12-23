@@ -25,6 +25,7 @@
   import { colorOf, classKey, CLASS_ORDER, CLASS_COLOR } from './lib/colors.js';
   import { tip } from './lib/tip.js';
   import { CLINVAR_TIP, cancerName, studyCode } from './lib/glossary.js';
+  import { locateResidue, residueName } from './lib/residue.js';
   import { indexVariants, inflate, withDetails, numberingNote, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
   import { device, rich, reduceMotion } from './lib/device.svelte.js';
@@ -315,6 +316,10 @@
     if (tcga || tcgaFailed) return r;
     return r?.numbering === 'uniprot' && !r.idMissing ? r : null;
   });
+  // Where that variant's residue sits in the open complex's structure.
+  const located = $derived(complex && found
+    ? locateResidue(MODEL_INDEX[complex.id], sym, found.record, slotFor(complex, sym)?.members) : null);
+  const pinned = $derived(located?.state === 'resolved' ? found.record.pos : null);
   const variantBase = $derived(view.kind === 'complex' ? view.id : 'gene');
   const variantHref = (r) => href(variantBase, sym, ...linkParts(variantIx, r));
   function selectVariant(k) { const r = variantIx?.byKey.get(k); if (r) location.hash = variantHref(r); }
@@ -519,6 +524,7 @@
             {:else if found}
               <MutationPanel {found} index={variantIx} label={view.pchange} {gene} {tcga} {refs} symbol={s.symbol}
                              civicGene={gene.civic ?? []} dataVersion={manifest?.data_version}
+                             {located} onshow3d={showCartoon && !noGL ? () => chooseView('3d') : null}
                              closeHref={href(variantBase, s.symbol)} hrefFor={variantHref} />
             {:else if tcga || tcgaFailed}
               <p class="variant"><b class="mono">{view.pchange}</b> is not among the {tcgaFailed ? 'ClinVar and UniProt' : 'mapped'} {s.symbol} variants{#if tcgaFailed}{'. It may be a TCGA variant, which did not load'}{/if}.</p>
@@ -710,6 +716,7 @@
         <div class="layer" class:hidden-layer={showCartoon} inert={showCartoon}>
           <Complex3D model={shownModel} mode={view.kind === 'select' ? 'select' : 'complex'}
                      selected={sym} highlight={hotList} complex={{ id: stageId, ...comp.complexes[stageId] }}
+                     residue={pinned} residueLabel={pinned ? residueName(found.record) : ''}
                      {onpick} onhover={(s) => (hot3d = s)} onmorphsource={showCartoon ? null : startMorph}
                      onglfail={() => (noGL = true)} paused={showCartoon} />
         </div>
