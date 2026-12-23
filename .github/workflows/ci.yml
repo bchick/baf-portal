@@ -1,6 +1,7 @@
-# Every push / PR: pipeline unit tests, offline composition checks, site build.
+# Every push / PR: pipeline unit tests, offline composition checks, site build,
+# and a browser smoke test on the newest data release.
 # Tests needing API data use the cache saved by the weekly data build and
-# skip cleanly when it is absent; no job here touches the network APIs.
+# skip cleanly when it is absent; no job here touches the source APIs.
 name: CI
 
 on:
@@ -39,12 +40,23 @@ jobs:
 
   site:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: site
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the newest data release
+        id: data
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          .github/scripts/fetch-data-release.sh
+          # The smoke test covers search, so it needs a release that has the search index.
+          if compgen -G 'site/public/data/v*/search.json' > /dev/null; then echo "smoke=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::The newest data release has no search index. Skipping the smoke test."; fi
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
@@ -53,3 +65,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Smoke test (every route loads without errors)
+        if: steps.data.outputs.smoke == 'true'
+        run: |
+          npx playwright install --with-deps chromium
+          npx vite preview --port 4173 --strictPort &
+          for _ in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && break; sleep 1; done
+          npm run shots -- "$RUNNER_TEMP/screenshots"
