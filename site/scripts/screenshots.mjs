@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|errors|keys|phone|pin|search|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|keys|names|phone|pin|search|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -254,6 +254,36 @@ if (part('pin')) await Promise.all([
   if (why.length) bad++;
   console.log(name.padEnd(16), why.join(' | ') || 'ok');
   await ctx.close();
+}));
+
+// 3D names: each sits on its own subunit (hovering there picks it) and covers no other name.
+if (part('names')) await Promise.all(['cBAF', 'PBAF', 'ncBAF'].map(async (id) => {
+  const p = await page(1400, 'light'), why = [];
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.addInitScript(() => localStorage.setItem('stageView', '3d'));
+  try {
+    await p.goto(BASE + '#/' + id);
+    const read = () => p.evaluate(() => [...document.querySelectorAll('.lbl:not(.pin)')].filter((e) => +e.style.opacity > 0.9)
+      .map((e) => { const r = e.getBoundingClientRect(); return { sym: e.textContent.trim(), x: r.x, y: r.y, w: r.width, h: r.height }; }));
+    let was = '', names = [];
+    for (let i = 0; i < 40; i++) {                 // wait until they stop moving
+      await p.waitForTimeout(700); names = await read();
+      const now = JSON.stringify(names.map((n) => [Math.round(n.x), Math.round(n.y)]));
+      if (names.length && now === was) break; was = now;
+    }
+    if (names.length < 3) why.push(`${names.length} names`);
+    names.forEach((a, i) => names.slice(i + 1).forEach((b) => {
+      if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 2 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 2) why.push(`${a.sym} overlaps ${b.sym}`);
+    }));
+    for (const n of names) {
+      await p.mouse.move(n.x + n.w / 2, n.y + n.h / 2);
+      await p.waitForFunction((s) => document.querySelector('.lbl.hot')?.textContent.trim() === s, n.sym, { timeout: 8000 })
+        .catch(() => why.push(`${n.sym} is not on its subunit`));
+    }
+  } catch (e) { why.push(e.message.split('\n')[0]); }
+  why.push(...p.errs); if (why.length) bad++;
+  console.log(`names-${id}`.padEnd(16), why.join(' | ') || 'ok');
+  await p.close();
 }));
 
 // Search: opens from the button and both shortcuts, runs from the keyboard, fits a

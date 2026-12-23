@@ -632,6 +632,7 @@
   }
 
   let labelEls = $state({});
+  let settledNames = true, namesFinal = false;
   function draw(dt) {
     if (!gl || !cur || !pal || !W) return false;
     const w = Math.round(W * PR), h = Math.round(H * PR);
@@ -693,7 +694,10 @@
       gr.addColorStop(0, 'rgba(60,200,210,0)'); gr.addColorStop(0.5, 'rgba(90,220,230,0.9)'); gr.addColorStop(1, 'rgba(60,200,210,0)');
       inkCtx.fillStyle = gr; inkCtx.fillRect(0, (scan - 14) * PR, ink.width, 28 * PR);
     }
-    positionLabels(pB ?? pA, camera(pB ?? pA));
+    // the last frame before rest always re-places the names, for the final view
+    settledNames = !(settled() && !pB && !busy) || namesFinal;
+    namesFinal = settled() && !pB && !busy;
+    busy = positionLabels(pB ?? pA, camera(pB ?? pA), dt) || busy;
     if (pointer && !drag && (wantPick || busy || spinV || !settled())
         && performance.now() - lastPick > PICK_MS) { wantPick = false; lastPick = performance.now(); setHover(pick(pointer.x, pointer.y)); }
     return busy;
@@ -747,19 +751,101 @@
   }
 
   // Labels: DOM overlay, positioned every frame without touching Svelte state.
-  function positionLabels(p, cam) {
-    for (const sym of p.syms) {
-      const el = labelEls[sym];
-      if (!el) continue;
-      let x = 0, y = 0, z = 0, n = 0;
-      for (const c of p.chains) if (c.symbol === sym) {
-        x += (c.centroid[0] + p.off[3 * c.i]) * c.n; y += (c.centroid[1] + p.off[3 * c.i + 1]) * c.n;
-        z += (c.centroid[2] + p.off[3 * c.i + 2]) * c.n; n += c.n;
+  // Names sit on a part of their own subunit that is in view. Beads are stamped, front
+  // one wins, on a coarse screen grid; each name takes the most open patch of its own
+  // cells that no other name covers (smallest subunit first). The name is then tied to
+  // that bead, so it moves with the model, and glides when a better patch turns up.
+  const CELL = 8, NAME_H = 24, PLACE_MS = 200;
+  let names = { p: null, at: 0, by: new Map() }, grid = new Int32Array(0), gridZ, own, open;
+  const nameW = (sym) => sym.length * 8.6 + 26;
+  const beadAt = (p, cam, b) => { const o = 3 * p.beads[4 * b + 3];
+    return proj(cam, p.beads[4 * b] + p.off[o], p.beads[4 * b + 1] + p.off[o + 1], p.beads[4 * b + 2] + p.off[o + 2]); };
+  function placeNames(p, cam) {
+    const gw = Math.ceil(W / CELL), gh = Math.ceil(H / CELL), N = gw * gh;
+    if (grid.length !== N) { grid = new Int32Array(N); gridZ = new Float32Array(N); own = new Int16Array(N); open = new Uint8Array(N); }
+    grid.fill(-1); gridZ.fill(-1e9);
+    const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = cam.m, B = p.beads, off = p.off;
+    for (let b = 0; b < p.n; b++) {                // proj() written out: this runs for every bead
+      const o = 3 * B[4 * b + 3];
+      const X = B[4 * b] + off[o] - cam.t[0], Y = B[4 * b + 1] + off[o + 1] - cam.t[1], Z0 = B[4 * b + 2] + off[o + 2] - cam.t[2];
+      const z = m2 * X + m5 * Y + m8 * Z0, k = (cam.F / (cam.F - z)) * cam.scale;
+      const x = (W / 2 + (m0 * X + m3 * Y + m6 * Z0) * k) / CELL - 0.5, y = (H / 2 + (m1 * X + m4 * Y + m7 * Z0) * k) / CELL - 0.5, r = (BEAD * k) / CELL;
+      const x0 = Math.max(0, Math.ceil(x - r)), x1 = Math.min(gw - 1, Math.floor(x + r)), y1 = Math.min(gh - 1, Math.floor(y + r));
+      for (let j = Math.max(0, Math.ceil(y - r)); j <= y1; j++) for (let i = x0; i <= x1; i++) {
+        const d2 = ((i - x) * (i - x) + (j - y) * (j - y)) / (r * r);
+        if (d2 > 1) continue;
+        const zs = z + BEAD * Math.sqrt(1 - d2), c = j * gw + i;      // the bead's surface, as drawn
+        if (zs > gridZ[c]) { gridZ[c] = zs; grid[c] = b; }
       }
-      const [sx, sy, sz] = proj(cam, x / n, y / n, z / n);
-      el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
-      el.style.opacity = String(S.labels.v * (sz > -p.R * 0.55 ? 1 : 0.35));
     }
+    const symOf = new Int16Array(MAXC).fill(-1), size = new Int32Array(p.syms.length);
+    for (const c of p.chains) if (c.kind === 'subunit') symOf[c.i] = p.syms.indexOf(c.symbol);
+    for (let c = 0; c < N; c++) { own[c] = grid[c] < 0 ? -1 : symOf[B[4 * grid[c] + 3]]; if (own[c] >= 0) size[own[c]]++; }
+    // openness: steps to the nearest cell that is not this subunit's (two sweeps)
+    for (let c = 0; c < N; c++) {
+      const i = c % gw, s = own[c];
+      open[c] = s < 0 || !i || i === gw - 1 || c < gw || c >= N - gw ? 0
+        : 1 + Math.min(own[c - 1] === s ? open[c - 1] : 0, own[c - gw] === s ? open[c - gw] : 0, 6);
+    }
+    for (let c = N - gw - 1; c >= gw; c--) if (open[c]) {
+      const s = own[c];
+      open[c] = Math.min(open[c], 1 + (own[c + 1] === s ? open[c + 1] : 0), 1 + (own[c + gw] === s ? open[c + gw] : 0));
+    }
+    const taken = pinsOf(p).map((b) => { const [x, y] = beadAt(p, cam, b); return { x, y: y + 20, w: 90, h: 80 }; });
+    const shown = p.syms.map((s, i) => ({ s, i, w: nameW(s), was: names.by.get(s), best: null })).filter(({ s }) => !selected || activeSet.has(s));
+    const cand = new Map(shown.map((e) => [e.i, new Set()]));
+    for (let c = 0; c < N; c++) if (open[c] > 1) cand.get(own[c])?.add(grid[c]);          // a real patch, not a sliver
+    for (const e of shown.sort((a, b) => size[a.i] - size[b.i])) {
+      const { w, was } = e, [ox, oy] = was?.seen ? beadAt(p, cam, was.b) : [1e6, 1e6];
+      for (const b of cand.get(e.i)) {
+        const [x, y] = beadAt(p, cam, b), c = Math.floor(y / CELL) * gw + Math.floor(x / CELL);
+        if (x < 0 || y < 0 || x >= W || y >= H || own[c] !== e.i) continue;      // its centre is covered
+        let v = open[c] * 10;
+        if (Math.hypot(x - ox, y - oy) < 2 * CELL) v += 12;                      // stay put unless clearly better
+        if (x < w / 2 || x > W - w / 2 || y < NAME_H || y > H - NAME_H) v -= 60;
+        for (const g of ghostHits) if (Math.hypot(x - g.x, y - g.y) < g.r + NAME_H / 2) v -= 40;   // the dashed circle takes the pointer
+        for (const t of taken) {
+          const dx = (t.w + w) / 2 - Math.abs(t.x - x), dy = (t.h + NAME_H) / 2 - Math.abs(t.y - y);
+          if (dx > 0 && dy > 0) v -= 30 + 4 * Math.min(dx, dy);
+        }
+        if (!e.best || v > e.best.v) e.best = { v, x, y, b };
+      }
+      const { best } = e;
+      if (best) taken.push({ x: best.x, y: best.y, w, h: NAME_H });
+      const next = best ? { b: best.b, seen: true } : { seen: false };
+      if (was) { next.x = was.x; next.y = was.y; next.dx = was.dx; next.dy = was.dy; next.moved = was.b !== next.b || was.seen !== next.seen; }
+      names.by.set(e.s, next);
+    }
+  }
+  function positionLabels(p, cam, dt) {
+    if (S.labels.v < 0.01 && S.labels.t === 0) { for (const s of p.syms) if (labelEls[s]) labelEls[s].style.opacity = '0'; names.p = null; return false; }
+    const now = performance.now();
+    if (names.p !== p) names = { p, at: 0, by: new Map() };
+    if (now - names.at > PLACE_MS || !settledNames) { names.at = now; placeNames(p, cam); }
+    settledNames = true;
+    let busy = false;
+    for (const sym of p.syms) {
+      const el = labelEls[sym], n = names.by.get(sym);
+      if (!el || !n) continue;
+      let q;
+      if (n.seen) q = beadAt(p, cam, n.b);
+      else {                                       // (almost) wholly behind others: faint, at its centre
+        let x = 0, y = 0, z = 0, m = 0;
+        for (const c of p.chains) if (c.symbol === sym) {
+          x += (c.centroid[0] + p.off[3 * c.i]) * c.n; y += (c.centroid[1] + p.off[3 * c.i + 1]) * c.n;
+          z += (c.centroid[2] + p.off[3 * c.i + 2]) * c.n; m += c.n;
+        }
+        q = proj(cam, x / m, y / m, z / m);
+      }
+      if (n.moved) { n.dx = n.x - q[0]; n.dy = n.y - q[1]; n.moved = false; }
+      const f = reduce ? 0 : Math.exp(-dt * 9);
+      n.dx = (n.dx ?? 0) * f; n.dy = (n.dy ?? 0) * f;
+      if (Math.abs(n.dx) + Math.abs(n.dy) > 0.4) busy = true; else n.dx = n.dy = 0;
+      n.x = q[0] + n.dx; n.y = q[1] + n.dy;
+      el.style.transform = `translate(${n.x}px, ${n.y}px) translate(-50%, -50%)`;
+      el.style.opacity = String(S.labels.v * (n.seen ? 1 : 0.35));
+    }
+    return busy;
   }
 
   const activeSet = $derived(new Set(selected ? slotMates(selected) : []));
