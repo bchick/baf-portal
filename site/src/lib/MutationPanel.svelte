@@ -94,7 +94,7 @@
   let showAllSame = $state(false);
   const SAME_PREVIEW = 8;
   const nameOf = (r) => oneLetter(r.p) ?? r.up?.id ?? r.g;
-  const classOf = (r) => (r.germ?.cv ? r.germ.cv.germ?.c ?? 'In ClinVar, no germline class' : r.germ ? 'UniProt' : 'TCGA only');
+  const classOf = (r) => (r.germ?.cv ? r.germ.cv.germ?.c ?? 'no germline classification' : r.germ ? 'UniProt' : 'TCGA only');
 
   const stars = (n) => '★'.repeat(n ?? 0) + '☆'.repeat(Math.max(0, 4 - (n ?? 0)));
   const pct = (x) => (100 * x).toFixed(x < 0.001 ? 3 : 2) + '%';
@@ -184,6 +184,9 @@
         <span class="stars" title={cv.germ.r} aria-label="{cv.germ.s} of 4 ClinVar review stars">{stars(cv.germ.s)}</span>
       </div>
       <p class="muted small">ClinVar germline · {cv.germ.r}{#if cv.germ.d}{' · '}evaluated {cv.germ.d}{/if}</p>
+    {:else if cv}
+      <div class="cls-main"><span class="cls-pill neutral">No germline classification</span></div>
+      <p class="muted small">In ClinVar{cv.som || cv.onc ? ', classified only for cancer:' : ', but with no classification given.'}</p>
     {:else if variant.up}
       <div class="cls-main"><span class="cls-pill">UniProt: {variant.up.desc}</span></div>
     {:else}

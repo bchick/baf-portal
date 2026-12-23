@@ -5,7 +5,7 @@
   //   up    TCGA PanCancer somatic mutations, height by patients at the residue
   //   mid   backbone: thick where folded, thin where UniProt calls it disordered;
   //         domains (UniProt curated, Pfam where UniProt has none), motif ticks
-  //   down  ClinVar / UniProt germline variants, coloured by the worst class
+  //   down  ClinVar / UniProt variants, coloured by the worst germline class
   // The residue window is a spring: drag to pan, Ctrl/Cmd-scroll to zoom,
   // click a domain to fly to it, double-click to zoom in. Letters appear when
   // zoomed to sequence level.
@@ -271,8 +271,8 @@
         </button>
       {/each}
     </div>
-    <div class="chips" role="group" aria-label="Germline classes">
-      <span class="grp has-tip" use:hoverTip={'Germline variants and their classification in NCBI ClinVar'}>ClinVar</span>
+    <div class="chips" role="group" aria-label="ClinVar and UniProt classes">
+      <span class="grp has-tip" use:hoverTip={'Variants in NCBI ClinVar and UniProt, coloured by ClinVar germline classification'}>ClinVar</span>
       {#each CLASS_ORDER as k}
         <button class="chip" class:off={!on.has(k)} onclick={() => toggle(k)} aria-pressed={on.has(k)} use:hoverTip={CLINVAR_TIP[k]}>
           <i style:background={CLASS_COLOR[k]}></i>{k} <span class="num">{counts[k]}</span>
@@ -285,12 +285,12 @@
   <svg bind:this={svg} width={width} height={HEIGHT} class:grabbing={!!drag} class:intro class:veiled
        onpointerdown={pdown} onpointermove={pmove} onpointerup={pup} onwheel={wheel} ondblclick={dbl}
        onpointerleave={() => (tip = null)} role="img"
-       aria-label="{gene.gene} domain map with {somatic.length} somatic and {germline.length} germline mutated residues">
+       aria-label="{gene.gene} domain map with {somatic.length} somatic and {germline.length} ClinVar or UniProt variant residues">
     <defs>
       <clipPath id="lp-clip"><rect x={M.l} y="0" width={iw} height={Y_AXIS} /></clipPath>
     </defs>
     <text x={M.l} y="11" class="side">▲ somatic · patients</text>
-    <text x={M.l} y={Y_AXIS - 4} class="side">▼ germline · variants</text>
+    <text x={M.l} y={Y_AXIS - 4} class="side">▼ ClinVar / UniProt · variants</text>
 
     <g clip-path="url(#lp-clip)">
       {#if selPos}
@@ -386,7 +386,7 @@
           <span class="muted"> · {tip.entry.n} variant{tip.entry.n === 1 ? '' : 's'}</span>
           <ul>
             {#each tip.entry.vs.slice(0, 4) as v}
-              <li><i style:background={CLASS_COLOR[v.key]}></i><span class="mono">{v.p ?? v.up?.desc}</span> <span class="muted">{v.key}</span></li>
+              <li><i style:background={CLASS_COLOR[v.key]}></i><span class="mono">{v.p ?? v.up?.desc ?? v.g}</span> <span class="muted">{v.cv && !v.cv.germ ? 'No germline classification' : v.key}</span></li>
             {/each}
           </ul>
         {/if}

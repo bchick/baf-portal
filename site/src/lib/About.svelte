@@ -148,13 +148,15 @@
 
   <section id="about-classes">
     <h2>Pathogenicity classes</h2>
-    <p>Germline variants are coloured by their ClinVar germline classification:</p>
+    <p>ClinVar and UniProt variants are coloured by their ClinVar germline classification:</p>
     <dl class="defs">
       {#each CLASS_ORDER as k (k)}
         <dt><span class="dot" style:background={CLASS_COLOR[k]}></span>{k}</dt><dd>{CLINVAR_TIP[k]}</dd>
       {/each}
     </dl>
     <p>
+      Some ClinVar records have no germline classification: they are classified only for cancer, or not at all. They
+      are drawn under <b>Other</b>, and their panel says so.
       A UniProt variant with no ClinVar record counts as P/LP only when UniProt's description calls it pathogenic. ClinVar's
       review stars (★, out of 4) are shown beside each classification. Somatic clinical impact and oncogenicity
       classifications are shown separately when ClinVar has them.

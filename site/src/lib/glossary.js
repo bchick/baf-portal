@@ -5,7 +5,7 @@ export const CLINVAR_TIP = {
   Conflicting: 'Conflicting classifications: ClinVar submitters disagree about pathogenicity',
   VUS: 'Variant of uncertain significance: not enough evidence to call it pathogenic or benign',
   'B/LB': 'Benign or likely benign: ClinVar germline classification',
-  Other: 'Any other ClinVar classification (e.g. risk factor, drug response, not provided), or a UniProt variant not annotated as disease-causing',
+  Other: 'Any other ClinVar classification (e.g. risk factor, drug response, not provided), a ClinVar record with no germline classification, or a UniProt variant not annotated as disease-causing',
 };
 
 export const SOM_TIP = {
