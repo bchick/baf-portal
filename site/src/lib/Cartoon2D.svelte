@@ -19,7 +19,7 @@
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const uid = $props.id();           // several cartoons can share a page (Compare), and SVG ids are global
-  let svg = $state(), width = $state(600);
+  let svg = $state(), width = $state(600), height = $state(600);
   // 'fit': this complex's own frame (matches the 3D view); 'shared': one frame
   // for all three complexes (same scale, nucleosome in the same place).
   // The frame tweens so switching modes (or complexes) zooms instead of jumping.
@@ -37,7 +37,7 @@
     // sit above the "not resolved" chips row when the complex has one
     return { L, x: fx + 14 / px, y: fy + fs - (cartoon.ghosts_flat?.length ? 46 : 16) / px };
   });
-  const px = $derived(width / fs);                  // screen px per Angstrom
+  const px = $derived(Math.min(width, height) / fs);                  // screen px per Angstrom
   const LABEL_PX = 12.5;
 
   function slotMates(sym) {
@@ -133,7 +133,7 @@
   }
 </script>
 
-<div class="cartoon2d" bind:clientWidth={width} class:focused={!!selected} class:compact>
+<div class="cartoon2d" bind:clientWidth={width} bind:clientHeight={height} class:focused={!!selected} class:compact>
   <svg bind:this={svg} viewBox="{fx} {fy} {fs} {fs}" role="group" aria-label="{cartoon.complex} cartoon, front view of {cartoon.pdb}">
     <defs>
       <filter id="{uid}-shadow" x="-10%" y="-10%" width="120%" height="120%">
@@ -207,7 +207,8 @@
 </div>
 
 <style>
-  .cartoon2d { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: calc(100vh - 120px); }
+  .cartoon2d { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: var(--stage-max, calc(100vh - 120px)); }
+  @media (max-width: 640px) { .focused .labels .dim { opacity: 0; } }   /* no room for the other names */
   .cartoon2d.compact { max-height: none; }
   svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .piece {

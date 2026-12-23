@@ -199,6 +199,13 @@
     fly(c - (c - a) * f, c + (b - c) * f);
   }
 
+  // Buttons zoom about the selected residue when it is in view, else the centre.
+  function zoomBtn(f) {
+    const [a, b] = win.target;
+    const c = selPos != null && selPos >= a && selPos <= b ? selPos : (a + b) / 2;
+    zoomAt(M.l + ((c - a) / (b - a)) * iw, f);
+  }
+
   const somY = (n) => (Math.log1p(n) / Math.log1p(somMax)) * (SOM_H - 10) + 10;
   const germY = (n) => (Math.log1p(n) / Math.log1p(germMax)) * (GERM_H - 10) + 10;
   const headR = (n, max) => 2.4 + 2.6 * Math.sqrt(n / max);
@@ -336,14 +343,16 @@
       {/each}
 
       <!-- somatic (up) -->
+      <!-- pointer targets only: VariantList is the keyboard route -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       {#each visSom as e (e.key)}
         {@const h = somY(e.n)}
         {@const sx = x(e.pos)}
         <g class="pop up" class:sel={selPos != null && selPos >= e.from && selPos <= e.to} style:--d="{Math.round((e.pos / L) * 500)}ms">
           <line x1={sx} x2={sx} y1={Y_BAR - BAR / 2} y2={Y_BAR - BAR / 2 - h} class="stem" />
           <circle cx={sx} cy={Y_BAR - BAR / 2 - h} r={headR(e.n, somMax)} fill={SOM_COLOR[e.cls]} class="head" />
-          <circle cx={sx} cy={Y_BAR - BAR / 2 - h} r="9" class="hit" role="button" tabindex="-1" aria-label="{binLabel(e)}: {e.n} patients"
-                  onpointerenter={(ev) => showTip(ev, 'som', e)} onpointerleave={() => (tip = null)} onclick={() => pick(e)} onkeydown={() => {}} />
+          <circle cx={sx} cy={Y_BAR - BAR / 2 - h} r="9" class="hit" aria-hidden="true"
+                  onpointerenter={(ev) => showTip(ev, 'som', e)} onpointerleave={() => (tip = null)} onclick={() => pick(e)} />
         </g>
       {/each}
 
@@ -354,8 +363,8 @@
         <g class="pop down" class:sel={selPos != null && selPos >= e.from && selPos <= e.to} style:--d="{Math.round((e.pos / L) * 500) + 120}ms">
           <line x1={sx} x2={sx} y1={Y_BAR + BAR / 2} y2={Y_BAR + BAR / 2 + h} class="stem" />
           <circle cx={sx} cy={Y_BAR + BAR / 2 + h} r={headR(e.n, germMax)} fill={CLASS_COLOR[e.worst]} class="head" />
-          <circle cx={sx} cy={Y_BAR + BAR / 2 + h} r="9" class="hit" role="button" tabindex="-1" aria-label="{binLabel(e)}: {e.n} variants"
-                  onpointerenter={(ev) => showTip(ev, 'germ', e)} onpointerleave={() => (tip = null)} onclick={() => pick(e)} onkeydown={() => {}} />
+          <circle cx={sx} cy={Y_BAR + BAR / 2 + h} r="9" class="hit" aria-hidden="true"
+                  onpointerenter={(ev) => showTip(ev, 'germ', e)} onpointerleave={() => (tip = null)} onclick={() => pick(e)} />
         </g>
       {/each}
     </g>
@@ -409,7 +418,11 @@
 
   <div class="foot">
     <span class="muted small">Drag to pan · {navigator.platform?.includes('Mac') ? '⌘' : 'Ctrl'}-scroll or double-click to zoom · click a domain to fly to it</span>
-    {#if zoomed}<button class="btn small-btn" onclick={() => fly(0.5, END + 0.5)}>Reset <span class="num">1–{L}</span></button>{/if}
+    <span class="zoom" role="group" aria-label="Zoom the domain map">
+      <button class="btn small-btn" onclick={() => zoomBtn(0.5)} disabled={win.target[1] - win.target[0] <= 20} aria-label="Zoom in">+</button>
+      <button class="btn small-btn" onclick={() => zoomBtn(2)} disabled={!zoomed} aria-label="Zoom out">−</button>
+      <button class="btn small-btn" onclick={() => fly(0.5, END + 0.5)} disabled={!zoomed}>Reset</button>
+    </span>
   </div>
 </div>
 
@@ -431,6 +444,9 @@
   .bb { fill: color-mix(in srgb, var(--ink) 16%, var(--surface)); }
   .idr-mask { fill: var(--surface); }
   .idr { stroke: color-mix(in srgb, var(--ink) 28%, var(--surface)); stroke-width: 2.5; stroke-linecap: round; }
+  .zoom { display: inline-flex; gap: 5px; flex: none; }
+  .zoom .btn { min-width: 32px; min-height: 30px; }
+  .zoom .btn:disabled { opacity: 0.4; cursor: default; }
   .dom { cursor: zoom-in; outline: none; }
   .dom rect { stroke: rgb(0 0 0 / 22%); transition: filter 160ms; }
   .dom:hover rect, .dom:focus-visible rect { filter: brightness(1.12) drop-shadow(0 2px 4px rgb(0 0 0 / 25%)); }

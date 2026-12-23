@@ -13,6 +13,7 @@
   import Cartoon2D from './lib/Cartoon2D.svelte';
   import Compare from './lib/Compare.svelte';
   import Lollipop from './lib/Lollipop.svelte';
+  import VariantList from './lib/VariantList.svelte';
   import MutationPanel from './lib/MutationPanel.svelte';
   import MorphOverlay from './lib/MorphOverlay.svelte';
   import SuggestButton from './lib/SuggestButton.svelte';
@@ -490,6 +491,7 @@
       </div>
       <Lollipop {gene} {tcga} color={colorOf(s.symbol)} selPos={found?.record.pos ?? null} onselect={selectVariant}
                 awaitMorph={morphSrc?.sym === s.symbol} onready={(api) => (lolli = api)} />
+      <VariantList index={variantIx} hrefFor={variantHref} selected={found?.record.k ?? null} />
 
       {#if view.pchange}
         {#key `${view.pchange}/${view.allele}`}
@@ -666,7 +668,7 @@
     <p class="empty">Loading…</p>
   {:else if onStage}
     <div class="arena" class:selecting={view.kind === 'select'}>
-      <div class="stage">
+      <div class="stage" class:brief={!!sym}>
         {#if view.kind === 'complex' && !noGL}
           <div class="mode-switch" role="radiogroup" aria-label="Stage view">
             {#each [['3d', '3D'], ['cartoon', 'Cartoon']] as [m, label]}
@@ -840,6 +842,13 @@
   @media (max-width: 960px) {
     .arena { grid-template-columns: minmax(0, 1fr); }
     .arena .stage { position: relative; top: 0; }
+  }
+  /* phone, subunit page: a short stage, so the subunit card is on the first screen */
+  @media (max-width: 640px) {
+    main { padding-top: 12px; }
+    .arena { gap: 14px; }
+    .stage.brief { --stage-max: 250px; }
+    .stage.brief .scale-switch, .stage.brief .stage-hint, .stage.brief .unresolved { display: none; }
   }
 
   .select-panel .big { font-size: 56px; letter-spacing: -0.03em; line-height: 1; }

@@ -139,6 +139,27 @@ if (part('keys')) {
   await p.close();
 }
 
+// Keyboard only: open the variant list, filter it, follow a link.
+if (part('keys')) {
+  const p = await page(1400, 'light');
+  await p.addInitScript(() => localStorage.setItem('stageMode', 'cartoon'));
+  await p.goto(BASE + '#/cBAF/SMARCA4');
+  await p.locator('.vlist summary').focus();
+  await p.keyboard.press('Enter');
+  await p.keyboard.press('Tab');
+  await p.keyboard.type('r1192h');
+  await p.waitForTimeout(300);
+  const n = await p.locator('.vlist li').count();
+  await p.locator('.vlist li a').first().focus();
+  await p.keyboard.press('Enter');
+  await p.locator('article.mp').waitFor({ timeout: 5000 }).catch(() => {});
+  const h = await p.evaluate(() => location.hash);
+  const ok = n >= 1 && n < 5 && h.startsWith('#/cBAF/SMARCA4/p.Arg1192His') && !p.errs.length;
+  if (!ok) bad++;
+  console.log('variant list'.padEnd(16), ok ? 'ok' : `FAIL ${n} hits, ${h} ${p.errs.join(' | ')}`);
+  await p.close();
+}
+
 // A phone gets the cartoon: no 3D downloads, no frames while idle, no overflow,
 // and 3D still works when asked for.
 if (part('phone')) {
@@ -162,6 +183,13 @@ if (part('phone')) {
     if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) why.push(`${hash}: overflow`);
     await p.screenshot({ path: `${OUT}/phone-${hash.replace(/\W+/g, '_')}.png` });
   }
+  // the subunit card must be on the first screen, with the zoom buttons big enough to tap
+  await p.goto(BASE + '#/cBAF/SMARCA4');
+  await p.getByRole('button', { name: 'Zoom in' }).waitFor();
+  const top = await p.evaluate(() => { scrollTo(0, 0); return document.querySelector('.deck .panel h2').getBoundingClientRect().bottom; });
+  if (top > 500) why.push(`subunit name ends ${Math.round(top)} px down`);
+  const btn = await p.getByRole('button', { name: 'Zoom in' }).boundingBox();
+  if (btn.width < 24 || btn.height < 24) why.push('zoom button too small');
   // bead models start with {"complex": in their chunk; tell them from cartoons by content
   const js = [...new Set(got.filter((u) => /assets\/(cBAF|PBAF|ncBAF)-.*\.js/.test(u)))];
   for (const u of js) if (/beads/.test(await (await fetch(u)).text())) why.push(`bead model fetched: ${u.split('/').pop()}`);

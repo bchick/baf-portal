@@ -747,7 +747,7 @@
 </div>
 
 <style>
-  .stage3d { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: calc(100vh - 120px); user-select: none; touch-action: pan-y; }
+  .stage3d { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: var(--stage-max, calc(100vh - 120px)); user-select: none; touch-action: pan-y; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .ink { pointer-events: none; }
   .grab canvas { cursor: grab; }
@@ -782,6 +782,10 @@
   .borrowed {
     position: absolute; left: 0; right: 0; bottom: 40px; margin: 0; text-align: center;
     font-size: 12px; color: var(--ink-3); pointer-events: none;
+  }
+  @media (max-width: 640px) {
+    .borrowed { bottom: 0; padding: 2px 6px; font-size: 11px; background: color-mix(in srgb, var(--bg) 82%, transparent); }
+    .unresolved { bottom: 38px; }
   }
   .swatch-hatch {
     display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px;
