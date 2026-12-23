@@ -545,7 +545,9 @@
     raf = 0;
     if (paused) return;
     const raw = now - last;
-    const dt = Math.min(1 / 30, raw / 1000); last = now;
+    // `now` is when the frame began, which can precede kick()'s clock reading on a
+    // busy page; a negative step would make the springs diverge.
+    const dt = Math.max(0, Math.min(1 / 30, raw / 1000)); last = now;
     if (raw > 0 && raw < 250) watchFrameTime(raw);
     if (mode === 'select' && !reduce && !drag) S.yaw.t += SPIN * dt;
     for (const s of Object.values(S)) step(s, dt);

@@ -1,12 +1,15 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
+//   PART=routes|cartoons|fps|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
 const OUT = process.argv[2] || new URL('../../docs/screenshots/', import.meta.url).pathname;
 const BASE = process.env.BASE || 'http://localhost:4173/';
 mkdirSync(OUT, { recursive: true });
+const part = (name) => !process.env.PART || process.env.PART === name;
 
 const ROUTES = [
   ['select', '#/', 1400, 'light'],
@@ -31,7 +34,7 @@ async function page(w, scheme) {
   p.on('console', (m) => m.type() === 'error' && p.errs.push(m.text()));
   return p;
 }
-for (const [name, hash, w, scheme] of ROUTES) {
+async function shootRoute([name, hash, w, scheme]) {
   const p = await page(w, scheme);
   await p.goto(BASE + hash);
   await p.waitForTimeout(2200);
@@ -41,9 +44,15 @@ for (const [name, hash, w, scheme] of ROUTES) {
   console.log(name.padEnd(16), p.errs.length ? 'ERR ' + p.errs.join(' | ') : 'ok', overflow ? 'H-OVERFLOW' : '');
   await p.close();
 }
+if (part('routes')) {
+  const queue = [...ROUTES];
+  await Promise.all(Array.from({ length: +process.env.JOBS || 1 }, async () => {
+    while (queue.length) await shootRoute(queue.shift());
+  }));
+}
 
 // Cartoon (2D) view of each complex.
-for (const id of ['cBAF', 'PBAF', 'ncBAF']) {
+if (part('cartoons')) for (const id of ['cBAF', 'PBAF', 'ncBAF']) {
   const p = await page(1400, 'light');
   await p.addInitScript(() => localStorage.setItem('stageMode', 'cartoon'));
   await p.goto(BASE + '#/' + id);
@@ -56,7 +65,7 @@ for (const id of ['cBAF', 'PBAF', 'ncBAF']) {
 }
 
 // Frame rate while spinning on the select screen (real clock).
-{
+if (part('fps')) {
   const p = await page(1400, 'light');
   await p.goto(BASE + '#/');
   await p.waitForTimeout(1500);
@@ -74,30 +83,40 @@ for (const id of ['cBAF', 'PBAF', 'ncBAF']) {
 // is taken at exactly its labelled time; screenshots are too slow under a
 // software renderer for real-time labels to mean anything. Navigation uses
 // hash changes (the path a click takes); data fetches get real time to finish.
-const p = await page(1400, 'light');
-await p.clock.install();
-await p.goto(BASE + '#/');
-await p.waitForTimeout(2500);
-await p.clock.pauseAt(await p.evaluate(() => Date.now() + 1000));
-async function strip(label, hash, times) {
-  await p.evaluate((h) => { location.hash = h; }, hash);
-  await p.waitForTimeout(400);
-  let t = 0;
-  for (const at of times) {
-    await p.clock.runFor(at - t); t = at;
-    await p.screenshot({ path: `${OUT}/${label}-${String(at).padStart(4, '0')}ms.png` });
+async function strips(name, start, steps) {
+  if (!part(name)) return;
+  const p = await page(1400, 'light');
+  await p.clock.install();
+  await p.goto(BASE + start);
+  await p.waitForTimeout(2500);
+  await p.clock.pauseAt(await p.evaluate(() => Date.now() + 10000));
+  async function strip(label, hash, times) {
+    await p.evaluate((h) => { location.hash = h; }, hash);
+    await p.waitForTimeout(400);
+    let t = 0;
+    for (const at of times) {
+      await p.clock.runFor(at - t); t = at;
+      await p.screenshot({ path: `${OUT}/${label}-${String(at).padStart(4, '0')}ms.png` });
+    }
   }
+  await steps(p, strip);
+  if (p.errs.length) bad++;
+  console.log(`transition ${name}`.padEnd(16), p.errs.length ? 'ERR ' + p.errs.join(' | ') : 'ok');
+  await p.close();
 }
-await strip('t1-select-to-cbaf', '#/cBAF', [120, 350, 700, 1400]);
-await strip('t2-cbaf-to-smarca4-morph', '#/cBAF/SMARCA4', [150, 450, 750, 1000, 1500]);
-await strip('t3-smarca4-to-smarcb1-morph', '#/cBAF/SMARCB1', [300, 800, 1500]);
-await strip('t4-back-to-select', '#/', [300, 1400]);
-await p.hover('a.pick:nth-child(2)');
-await p.clock.runFor(250);
-await p.screenshot({ path: `${OUT}/t5-swap-to-pbaf-mid.png` });
-await p.clock.runFor(1200);
-await p.screenshot({ path: `${OUT}/t5-swap-to-pbaf-end.png` });
-if (p.errs.length) bad++;
-console.log('transitions'.padEnd(16), p.errs.length ? 'ERR ' + p.errs.join(' | ') : 'ok');
+// Each transition starts on its own page, at the route the previous one ends on.
+await strips('t1', '#/', (p, strip) => strip('t1-select-to-cbaf', '#/cBAF', [120, 350, 700, 1400]));
+await strips('t2', '#/cBAF', (p, strip) => strip('t2-cbaf-to-smarca4-morph', '#/cBAF/SMARCA4', [150, 450, 750, 1000, 1500]));
+await strips('t3', '#/cBAF/SMARCA4', (p, strip) => strip('t3-smarca4-to-smarcb1-morph', '#/cBAF/SMARCB1', [300, 800, 1500]));
+await strips('t4', '#/cBAF/SMARCB1', async (p, strip) => {
+  await strip('t4-back-to-select', '#/', [300, 1400]);
+});
+await strips('t5', '#/', async (p) => {
+  await p.hover('a.pick:nth-child(2)');
+  await p.clock.runFor(250);
+  await p.screenshot({ path: `${OUT}/t5-swap-to-pbaf-mid.png` });
+  await p.clock.runFor(700);        // the swap takes 600 ms
+  await p.screenshot({ path: `${OUT}/t5-swap-to-pbaf-end.png` });
+});
 await browser.close();
 process.exit(bad ? 1 : 0);
