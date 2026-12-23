@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { studyCode, cancerName } from '../src/lib/glossary.js';
 import { indexVariants, linkParts, resolveVariant } from '../src/lib/variants.js';
 
 const cv = (vcv, c, s = 1) => ({ vcv, germ: { c, s } });
@@ -51,6 +52,11 @@ test('unlabelled, unknown and stale links', () => {
   assert.equal(r.idMissing, true);
 });
 
+test('study codes are the TCGA abbreviations', () => {
+  assert.equal(studyCode('gbm_tcga_pan_can_atlas_2018'), 'GBM');
+  assert.equal(studyCode('lgg_tcga_pan_can_atlas_2018'), 'LGG');
+});
+
 // ---- built data ----------------------------------------------------------------
 const DATA = new URL('../public/data/', import.meta.url);
 const skip = existsSync(new URL('latest.json', DATA)) ? false : 'no built data';
@@ -73,6 +79,15 @@ test('every variant has its own link, and the link opens it', { skip }, () => {
     }
   }
   assert.ok(n > 12000, `only ${n} variants checked`);
+});
+
+test('every TCGA study has its own code and name', { skip }, () => {
+  const l = read('latest.json');
+  for (const sym of Object.keys(read(l.path + 'manifest.json').genes)) {
+    const st = Object.entries(read(`${l.odbl}${sym}.tcga.json`).per_study);
+    assert.equal(new Set(st.map(([id]) => studyCode(id))).size, st.length, sym);
+    assert.equal(new Set(st.map(([, s]) => cancerName(s))).size, st.length, sym);
+  }
 });
 
 test('the numbering cases that used to open the wrong residue', { skip }, () => {

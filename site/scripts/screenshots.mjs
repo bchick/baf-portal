@@ -105,6 +105,12 @@ if (part('errors')) {
     }),
     check('missing JS chunk', '#/cBAF', (p) => p.route(/assets\/PBAF-.*\.js/, (r) => r.fulfill({ status: 404, body: '' })),
       async (p) => { await p.evaluate(() => { location.hash = '#/PBAF'; }); await see(p, 'Part of the page did not load'); }),
+    // GBM and LGG share cBioPortal's cancer_type; both must get a row
+    check('studies sharing a type', '#/cBAF/SMARCB1', (p) => p.route('**/SMARCB1.tcga.json', async (r) => {
+      const j = await (await r.fetch()).json();
+      for (const s of ['gbm', 'lgg']) Object.assign(j.per_study[`${s}_tcga_pan_can_atlas_2018`], { k: 200 });
+      await r.fulfill({ json: j });
+    }), async (p) => { for (const c of ['GBM', 'LGG']) await p.locator('td.ct', { hasText: c }).waitFor({ timeout: 10000 }); }),
     // opened directly, and reached from a working page; both must recover
     check('malformed link', '#/cBAF/%E0%A4%A', async () => {}, async (p) => {
       await see(p, 'No page at'); await p.getByRole('link', { name: 'Go to cBAF' }).click(); await see(p, 'Defined by');

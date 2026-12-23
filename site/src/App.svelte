@@ -23,7 +23,7 @@
   import * as data from './lib/data.js';
   import { colorOf, classKey, CLASS_ORDER, CLASS_COLOR } from './lib/colors.js';
   import { tip } from './lib/tip.js';
-  import { CLINVAR_TIP, cancerName } from './lib/glossary.js';
+  import { CLINVAR_TIP, cancerName, studyCode } from './lib/glossary.js';
   import { indexVariants, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
   import About from './lib/About.svelte';
@@ -267,7 +267,7 @@
 
   const topStudies = $derived.by(() => {
     if (!tcga) return [];
-    return Object.values(tcga.per_study)
+    return Object.entries(tcga.per_study).map(([id, s]) => ({ ...s, id }))
       .filter((s) => s.k > 0 && s.n >= 50)
       .sort((a, b) => b.k / b.n - a.k / a.n)
       .slice(0, 6);
@@ -512,7 +512,7 @@
           <h3 class="sub">TCGA PanCancer Atlas</h3>
           <SuggestButton ctx={sctx(s.symbol, 'TCGA PanCancer Atlas frequency',
             () => `${tcga.k} / ${tcga.n} patients (${pct(tcga.k / tcga.n)}); top: `
-              + topStudies.map((st) => `${st.cancer_type.toUpperCase()} ${st.k}/${st.n}`).join(', '))} />
+              + topStudies.map((st) => `${studyCode(st.id)} ${st.k}/${st.n}`).join(', '))} />
         </div>
         <p class="freq">
           <b class="num">{pct(freqT.current)}</b>
@@ -520,10 +520,10 @@
         </p>
         <table class="studies">
           <tbody>
-            {#each topStudies as st (st.cancer_type)}
+            {#each topStudies as st (st.id)}
               {@const [l2, h2] = wilson(st.k, st.n)}
               <tr>
-                <td class="ct"><span class="has-tip" use:tip={`${cancerName(st)} · ${st.k} of ${st.n} patients, 95% CI ${pct(l2)}–${pct(h2)}`}>{st.cancer_type.toUpperCase()}</span></td>
+                <td class="ct"><span class="has-tip" use:tip={`${cancerName(st)} · ${st.k} of ${st.n} patients, 95% CI ${pct(l2)}–${pct(h2)}`}>{studyCode(st.id)}</span></td>
                 <td class="bar"><span style:width={pct(Math.min(1, st.k / st.n / 0.25))}></span></td>
                 <td class="num">{pct(st.k / st.n)}</td>
                 <td class="num muted">{st.k}/{st.n}</td>

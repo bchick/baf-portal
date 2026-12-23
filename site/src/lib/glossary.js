@@ -16,7 +16,11 @@ export const SOM_TIP = {
   stop_lost: 'Stop lost: the stop codon is removed, extending the protein',
 };
 
+// TCGA's own study code: 'gbm_tcga_pan_can_atlas_2018' -> 'GBM'. Unique per study,
+// unlike cBioPortal's cancer_type (GBM and LGG share 'difg'; PCPG and SARC 'soft_tissue').
+export const studyCode = (id) => id.split('_')[0].toUpperCase();
+
 // "Skin Cutaneous Melanoma (TCGA, PanCancer Atlas)" -> "Skin Cutaneous Melanoma"
 export function cancerName(study) {
-  return (study?.name ?? '').replace(/\s*\(TCGA, PanCancer Atlas\)\s*$/, '') || study?.cancer_type?.toUpperCase() || '';
+  return (study?.name ?? '').replace(/\s*\(TCGA, PanCancer Atlas\)\s*$/, '') || (study?.id ? studyCode(study.id) : '');
 }
