@@ -297,10 +297,10 @@
        onpointerleave={() => (tip = null)} role="img"
        aria-label="{gene.gene} domain map with {somatic.length} somatic and {germline.length} ClinVar or UniProt variant residues">
     <defs>
-      <clipPath id="lp-clip"><rect x={M.l} y="0" width={iw} height={Y_AXIS} /></clipPath>
+      <clipPath id="lp-clip"><rect x={M.l - 7} y="0" width={iw + 14} height={Y_AXIS} /></clipPath>
     </defs>
     <text x={M.l} y="11" class="side">▲ somatic · patients</text>
-    <text x={M.l} y={Y_AXIS - 4} class="side">▼ ClinVar / UniProt · variants</text>
+    <text x={M.l} y={Y_AXIS - 14} class="side">▼ ClinVar / UniProt · variants</text>
 
     <g clip-path="url(#lp-clip)">
       {#if selPos}
