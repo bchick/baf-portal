@@ -138,3 +138,19 @@ def test_tcga_counts_are_per_patient(built):
         assert 0 <= t["k"] < t["n"]
         assert t["k"] <= sum(s["k"] for s in t["per_study"].values())
         assert t["n"] >= max(s["n"] for s in t["per_study"].values())
+
+
+def test_split_files_cover_the_same_variants(built):
+    for gene in built.genes():
+        core = built.core(gene)
+        if not core.get("split"):
+            pytest.skip("data built before the gene files were split")
+        keys = [v["k"] for v in core["variants"]]
+        assert len(set(keys)) == len(keys) and set(keys) == set(built.details(gene)["variants"]), gene
+
+
+def test_first_gene_file_stays_small(built):
+    """Phase 2 budget: the file a subunit page waits for."""
+    if not built.core("SMARCA4").get("split"):
+        pytest.skip("data built before the gene files were split")
+    assert max((built.path / f"{g}.json").stat().st_size for g in built.genes()) < 300_000

@@ -344,6 +344,66 @@ def complexes_json(comp: dict) -> dict:
             "subunits": {s["symbol"]: s for s in comp["subunits"]}, "references": comp["references"]}
 
 
+CLASS_KEYS = ["P/LP", "Conflicting", "VUS", "B/LB", "Other"]      # CLASS_ORDER in site/src/lib/colors.js
+NO_CLASS = 5                                                       # in ClinVar without a germline classification
+
+
+def class_code(v: dict) -> int:
+    """Index into CLASS_KEYS, or NO_CLASS. Mirrors classKey() in colors.js; the
+    site's tests check that the two agree on every built variant."""
+    cv = v.get("cv")
+    if cv and not cv["germ"]:
+        return NO_CLASS
+    c = (cv["germ"]["c"] if cv else "") or ""
+    low = c.lower()
+    if low.startswith(("pathogenic", "likely pathogenic")):
+        return 0
+    if "conflicting" in low:
+        return 1
+    if "uncertain" in low:
+        return 2
+    if "benign" in low:
+        return 3
+    if not cv and v.get("up") and "pathogenic" in (v["up"].get("desc") or "").lower():
+        return 0
+    return 4
+
+
+def split_gene(full: dict) -> tuple[dict, dict]:
+    """<GENE>.json: what the domain map and variant links need. <GENE>.details.json:
+    the rest, fetched when a variant is opened. The site joins them on `k`
+    (inflate / withDetails in site/src/lib/variants.js).
+
+    Left out of the first file when implied: `end` (= pos), `mane` (= p), `cls`
+    (missense) and `c` (VUS), the two commonest values.
+    `v` is the numeric ClinVar ID; `s` (stars) only orders alleles that share a label."""
+    shared = Counter(v["p"] for v in full["variants"] if v.get("p"))
+    core, details = [], {}
+    for v in full["variants"]:
+        p = v.get("p")
+        c = {"k": v["k"], "pos": v["pos"], "p": p}
+        if v["cls"] != "missense":
+            c["cls"] = v["cls"]
+        if class_code(v) != 2:
+            c["c"] = class_code(v)
+        if v["end"] != v["pos"]:
+            c["end"] = v["end"]
+        if v.get("mane") != p:
+            c["mane"] = v.get("mane")
+        if v.get("cv"):
+            c["v"] = int(v["cv"]["id"])
+            if p and shared[p] > 1 and v["cv"]["germ"]:
+                c["s"] = v["cv"]["germ"]["s"]
+        elif v.get("up"):
+            c["up"] = {"id": v["up"]["id"], "desc": v["up"]["desc"]}
+        core.append(c)
+        details[v["k"]] = {k: x for k, x in v.items() if k not in ("k", "pos", "end", "cls", "p", "mane")}
+    rest = {k: x for k, x in full.items() if k not in ("variants", "somatic_cit")}
+    return ({**rest, "split": 1, "variants": core},
+            {"gene": full["gene"], "data_version": full["data_version"],
+             "somatic_cit": full["somatic_cit"], "variants": details})
+
+
 def main() -> int:
     version = os.environ.get("BAF_DATA_VERSION", dt.date.today().isoformat())
     out = SITE_DATA / f"v{version}"
@@ -365,7 +425,9 @@ def main() -> int:
         gj, oj, pm, cohort = build_gene(gene, acc, version, report, lit[gene], civ[gene])
         gene_pmids[gene] = pm
         cohort_all.update(cohort)
-        write_json(out / f"{gene}.json", gj)
+        core, details = split_gene(gj)
+        write_json(out / f"{gene}.json", core)
+        write_json(out / f"{gene}.details.json", details)
         write_json(odbl / f"{gene}.tcga.json", oj)
         genes_meta[gene] = {"uniprot": acc, "variants": len(gj["variants"]), "tcga_k": oj["k"],
                             "tcga_n": oj["n"], "stats": gj["stats"]}

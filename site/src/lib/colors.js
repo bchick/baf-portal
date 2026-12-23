@@ -25,6 +25,7 @@ export const CLASS_COLOR = {
 };
 
 export function classKey(v) {
+  if (v?.ck) return v.ck;            // summary record: the pipeline worked the class out
   const c = v?.cv?.germ?.c || '';
   if (/^(Pathogenic|Likely pathogenic|Pathogenic\/Likely pathogenic)/i.test(c)) return 'P/LP';
   if (/conflicting/i.test(c)) return 'Conflicting';

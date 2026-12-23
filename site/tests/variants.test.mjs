@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { studyCode, cancerName } from '../src/lib/glossary.js';
-import { indexVariants, linkParts, resolveVariant } from '../src/lib/variants.js';
+import { classKey } from '../src/lib/colors.js';
+import { indexVariants, inflate, linkParts, resolveVariant, withDetails } from '../src/lib/variants.js';
 
 const cv = (vcv, c, s = 1) => ({ vcv, germ: { c, s } });
 const GENE = { variants: [
@@ -61,7 +62,12 @@ test('study codes are the TCGA abbreviations', () => {
 const DATA = new URL('../public/data/', import.meta.url);
 const skip = existsSync(new URL('latest.json', DATA)) ? false : 'no built data';
 const read = (p) => JSON.parse(readFileSync(new URL(p, DATA)));
-const load = (sym, l = read('latest.json')) => indexVariants(read(`${l.path}${sym}.json`), read(`${l.odbl}${sym}.tcga.json`));
+const core = (sym, l = read('latest.json')) => inflate(read(`${l.path}${sym}.json`));
+const full = (sym, l = read('latest.json')) => {
+  const g = core(sym);
+  return g.split ? withDetails(g, read(`${l.path}${sym}.details.json`)) : g;
+};
+const load = (sym, l = read('latest.json')) => indexVariants(core(sym), read(`${l.odbl}${sym}.tcga.json`));
 
 test('every variant has its own link, and the link opens it', { skip }, () => {
   let n = 0;
@@ -79,6 +85,24 @@ test('every variant has its own link, and the link opens it', { skip }, () => {
     }
   }
   assert.ok(n > 12000, `only ${n} variants checked`);
+});
+
+test('summaries agree with the full records, before and after details load', { skip }, () => {
+  const l = read('latest.json');
+  for (const sym of Object.keys(read(l.path + 'manifest.json').genes)) {
+    const tcga = read(`${l.odbl}${sym}.tcga.json`);
+    const a = indexVariants(core(sym), tcga), b = indexVariants(full(sym), tcga);
+    assert.equal(a.byKey.size, b.byKey.size);
+    for (const [k, r] of b.byKey) {
+      const s = a.byKey.get(k);
+      assert.equal(s.id, r.id, k);
+      assert.deepEqual([s.pos, s.p, s.mane ?? null, s.cls], [r.pos, r.p, r.mane ?? null, r.cls], k);
+      if (r.germ) assert.equal(classKey(s.germ), classKey(r.germ), k);
+      assert.equal(!!s.germ?.cv && !s.germ.cv.germ, !!r.germ?.cv && !r.germ.cv.germ, k);
+    }
+    // a shared label must open the same allele whichever file has loaded
+    for (const [p, list] of b.byP) assert.deepEqual(a.byP.get(p).map((r) => r.k), list.map((r) => r.k), `${sym} ${p}`);
+  }
 });
 
 test('every TCGA study has its own code and name', { skip }, () => {

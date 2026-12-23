@@ -139,7 +139,7 @@
   const HEIGHT = Y_OV + 14;
 
   const win = new Spring([0.5, 1000.5], { stiffness: 0.14, damping: 0.82 });
-  let lastGene = null;
+  let lastGene = null;              // symbol: the same gene comes again once its details load
   let intro = $state(false);
   // `veiled`: a morph from the 3D stage is coming; stay hidden until its
   // particles land (reveal), with a fallback so the plot can never stay hidden.
@@ -152,8 +152,8 @@
     setTimeout(() => (intro = false), 1400);
   }
   $effect(() => {
-    if (gene === lastGene) return;
-    lastGene = gene;
+    if (gene.gene === lastGene) return;
+    lastGene = gene.gene;
     win.set([0.5, END + 0.5], { instant: true });
     clearTimeout(fallback);
     if (awaitMorph) { veiled = true; fallback = setTimeout(playIntro, 2400); } else playIntro();
@@ -406,7 +406,7 @@
           <span class="muted"> · {tip.entry.n} variant{tip.entry.n === 1 ? '' : 's'}</span>
           <ul>
             {#each tip.entry.vs.slice(0, 4) as v}
-              <li><i style:background={CLASS_COLOR[v.key]}></i><span class="mono">{v.p ?? v.up?.desc ?? v.g}</span> <span class="muted">{v.cv && !v.cv.germ ? 'No germline classification' : v.key}</span></li>
+              <li><i style:background={CLASS_COLOR[v.key]}></i><span class="mono">{v.p ?? v.up?.desc ?? v.g ?? v.cv?.vcv}</span> <span class="muted">{v.cv && !v.cv.germ ? 'No germline classification' : v.key}</span></li>
             {/each}
           </ul>
         {/if}

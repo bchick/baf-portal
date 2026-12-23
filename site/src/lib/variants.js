@@ -10,6 +10,27 @@
 //         .../GENE/VAR_068209                 the ID alone, when there is no label
 import { classKey, CLASS_ORDER } from './colors.js';
 
+// ---- the two gene files --------------------------------------------------------
+// <GENE>.json carries a summary of each variant (pipeline/build.py split_gene);
+// <GENE>.details.json the rest. inflate() gives a summary the shape of a full
+// record, minus evidence; withDetails() completes it. Data built before the split
+// has full records in the first file and passes through unchanged.
+export function inflate(gene) {
+  if (!gene.split) return gene;
+  return { ...gene, variants: gene.variants.map((v) => {
+    const c = v.c ?? 2, ck = CLASS_ORDER[c] ?? 'Other';
+    const r = { k: v.k, pos: v.pos, end: v.end ?? v.pos, cls: v.cls ?? 'missense', p: v.p, mane: 'mane' in v ? v.mane : v.p, ck };
+    if (v.v) r.cv = { id: String(v.v), vcv: `VCV${String(v.v).padStart(9, '0')}`, germ: c === 5 ? null : { c: ck, s: v.s ?? 0 } };
+    if (v.up) r.up = v.up;
+    return r;
+  }) };
+}
+export function withDetails(gene, details) {
+  if (!details || !gene.split) return gene;
+  return { ...gene, somatic_cit: details.somatic_cit,
+           variants: gene.variants.map(({ ck, ...v }) => ({ ...v, ...details.variants[v.k] })) };
+}
+
 const idOf = (germ, k) => germ?.cv?.vcv ?? germ?.up?.id ?? k;
 
 // Most severe ClinVar class first, then review stars, then TCGA patients.

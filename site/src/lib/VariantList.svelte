@@ -3,9 +3,8 @@
   // screen-reader route to what the domain map shows as pointer targets.
   import { CLASS_COLOR, classKey } from './colors.js';
 
-  let { index, hrefFor, selected = null } = $props();
+  let { index, hrefFor, selected = null, open = $bindable(false) } = $props();
   const PAGE = 50;
-  let open = $state(false);
   let q = $state('');
   let shown = $state(PAGE);
 
@@ -37,7 +36,7 @@
       <li>
         <a href={hrefFor(r)} aria-current={r.k === selected ? 'true' : undefined}>
           <i style:background={r.germ ? CLASS_COLOR[classKey(r.germ)] : CLASS_COLOR.TCGA}></i>
-          <span class="mono name">{r.p ?? r.up?.desc ?? r.g}</span>
+          <span class="mono name">{r.p ?? r.up?.desc ?? r.g ?? r.id}</span>
           <span class="muted">{cls}{#if r.som}{' · '}{r.som.n_pat} TCGA patient{r.som.n_pat === 1 ? '' : 's'}{/if}</span>
         </a>
       </li>

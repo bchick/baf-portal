@@ -25,7 +25,7 @@
   import { colorOf, classKey, CLASS_ORDER, CLASS_COLOR } from './lib/colors.js';
   import { tip } from './lib/tip.js';
   import { CLINVAR_TIP, cancerName, studyCode } from './lib/glossary.js';
-  import { indexVariants, linkParts, resolveVariant } from './lib/variants.js';
+  import { indexVariants, inflate, withDetails, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
   import { device, rich, reduceMotion } from './lib/device.svelte.js';
   import About from './lib/About.svelte';
@@ -250,20 +250,36 @@
   const subunit = $derived(sym && comp ? comp.subunits[sym] ?? null : null);
 
   // ---- per-gene data (loaded on demand) ------------------------------------
-  let gene = $state.raw(null);
+  let geneCore = $state.raw(null);     // <GENE>.json: enough for the map and links
+  let details = $state.raw(null);      // <GENE>.details.json: evidence, loaded when asked for
+  const gene = $derived(geneCore && withDetails(geneCore, details));
+  const complete = $derived(!!geneCore && (!geneCore.split || !!details));
   let tcga = $state.raw(null);
   let geneError = $state(null);
   let tcgaFailed = $state(null);
   let refsFailed = $state(null);
+  let detailsFailed = $state(null);
+  let listOpen = $state(false);
   $effect(() => {
     const s = sym;
-    gene = null; tcga = null; geneRefs = {}; geneError = tcgaFailed = refsFailed = null;
+    geneCore = null; details = null; tcga = null; geneRefs = {}; listOpen = false;
+    geneError = tcgaFailed = refsFailed = detailsFailed = null;
     if (!s || !DATA_GENES.includes(s)) return;
-    loadGene(s); loadTcga(s); loadGeneRefs(s);
+    loadGene(s); loadTcga(s);
   });
+  // Evidence and its papers are most of the bytes: fetch them once a variant, the
+  // variant list or the Citations sheet is open.
+  const wantRefs = $derived(!!view.pchange || !!citeFor);
+  const wantDetails = $derived(!!geneCore?.split && (!!view.pchange || listOpen));
+  $effect(() => { const s = sym; if (wantRefs && s && DATA_GENES.includes(s)) loadGeneRefs(s); });
+  $effect(() => { const s = sym; if (wantDetails && s) loadDetails(s); });
+  function loadDetails(s) {
+    detailsFailed = null;
+    data.geneDetails(s).then((d) => { if (sym === s) details = d; }).catch((e) => { if (sym === s) detailsFailed = failed(e); });
+  }
   function loadGene(s) {
     geneError = null;
-    data.gene(s).then((g) => { if (sym === s) gene = g; }).catch((e) => { if (sym === s) geneError = failed(e); });
+    data.gene(s).then((g) => { if (sym === s) geneCore = inflate(g); }).catch((e) => { if (sym === s) geneError = failed(e); });
   }
   function loadTcga(s) {
     tcgaFailed = null;
@@ -491,12 +507,16 @@
       </div>
       <Lollipop {gene} {tcga} color={colorOf(s.symbol)} selPos={found?.record.pos ?? null} onselect={selectVariant}
                 awaitMorph={morphSrc?.sym === s.symbol} onready={(api) => (lolli = api)} />
-      <VariantList index={variantIx} hrefFor={variantHref} selected={found?.record.k ?? null} />
+      <VariantList bind:open={listOpen} index={variantIx} hrefFor={variantHref} selected={found?.record.k ?? null} />
 
       {#if view.pchange}
         {#key `${view.pchange}/${view.allele}`}
           <div in:fly={{ y: 10, duration: ms(200), easing: cubicOut }}>
-            {#if found}
+            {#if found && detailsFailed}
+              {@render loadFailed('Evidence for this variant', detailsFailed, () => loadDetails(s.symbol))}
+            {:else if found && !complete}
+              <p class="empty">Loading {found.record.p ?? found.record.id}…</p>
+            {:else if found}
               <MutationPanel {found} index={variantIx} label={view.pchange} {gene} {tcga} {refs} symbol={s.symbol}
                              civicGene={gene.civic ?? []} dataVersion={manifest?.data_version}
                              closeHref={href(variantBase, s.symbol)} hrefFor={variantHref} />

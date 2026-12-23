@@ -48,7 +48,19 @@ def built():
     odbl = common.SITE_DATA / info["odbl"]
 
     class Built:
-        def gene(self, g): return json.loads((root / f"{g}.json").read_text())
+        def core(self, g): return json.loads((root / f"{g}.json").read_text())
+        def details(self, g): return json.loads((root / f"{g}.details.json").read_text())
+
+        def gene(self, g):
+            """The two files joined back together, as the site does."""
+            c = self.core(g)
+            if not c.get("split"):
+                return c
+            d = self.details(g)
+            vs = [{**d["variants"][v["k"]], "k": v["k"], "pos": v["pos"], "end": v.get("end", v["pos"]),
+                   "cls": v.get("cls", "missense"), "p": v["p"], "mane": v.get("mane", v["p"])} for v in c["variants"]]
+            return {**c, "variants": vs, "somatic_cit": d["somatic_cit"]}
+
         def refs(self, g=None): return json.loads((root / (f"{g}.refs.json" if g else "refs.json")).read_text())
         def tcga(self, g): return json.loads((odbl / f"{g}.tcga.json").read_text())
         def manifest(self): return json.loads((root / "manifest.json").read_text())
