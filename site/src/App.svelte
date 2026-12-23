@@ -28,9 +28,7 @@
   import { locateResidue, residueName } from './lib/residue.js';
   import { indexVariants, inflate, withDetails, numberingNote, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
-  import SearchSheet from './lib/SearchSheet.svelte';
   import { device, rich, reduceMotion } from './lib/device.svelte.js';
-  import About from './lib/About.svelte';
 
   // 3D models: only the small index (structure, chain symbols) loads up front.
   // Beads are separate chunks, fetched when the 3D view (or a morph) needs them.
@@ -219,7 +217,16 @@
   }
 
   // ---- search ---------------------------------------------------------------------
+  // Search and About are separate chunks, fetched on first use. A chunk that fails
+  // to load raises vite:preloadError, which shows the reload notice.
+  const loadAbout = () => import('./lib/About.svelte');
+  const loadSearch = () => import('./lib/SearchSheet.svelte');
+  let SearchSheet = $state.raw(null);
   let searching = $state(false);
+  function openSearch() {
+    searching = true;
+    if (!SearchSheet) loadSearch().then((m) => { SearchSheet = m.default; }).catch(() => { searching = false; });
+  }
   let searchBtn = $state();
   function closeSearch() { searching = false; searchBtn?.focus({ preventScroll: true }); }
   // A subunit opens in the complex on screen when it belongs there, else in the first that has it.
@@ -233,7 +240,7 @@
     if (comp && !suggest.open && !citeFor && !e.altKey
         && ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))
             || (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea, select')))) {
-      e.preventDefault(); searching = true; return;
+      e.preventDefault(); openSearch(); return;
     }
     // An open sheet takes the keyboard: Esc closes it and leaves the page alone.
     if (suggest.open) { if (e.key === 'Escape') closeSuggest(); return; }
@@ -670,7 +677,7 @@
                   {refs} onclose={() => (citeFor = null)} />
 {/if}
 
-{#if searching}<SearchSheet {comp} {pageOf} onclose={closeSearch} />{/if}
+{#if searching && SearchSheet}<SearchSheet {comp} {pageOf} onclose={closeSearch} />{/if}
 
 <header class="top">
   <a class="brand" href="#/">
@@ -688,7 +695,7 @@
     <a href={href('about')} class="tab" aria-current={view.kind === 'about' ? 'page' : undefined}
        title="Data sources, filters, evidence tiers and how to cite">About</a>
   </nav>
-  <button class="btn search" bind:this={searchBtn} onclick={() => (searching = true)} disabled={!comp} aria-haspopup="dialog"
+  <button class="btn search" bind:this={searchBtn} onclick={openSearch} onpointerenter={() => loadSearch().catch(() => {})} disabled={!comp} aria-haspopup="dialog"
           title="Search (/ or Ctrl+K)">
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
     Search
@@ -805,7 +812,10 @@
   {:else if view.kind === 'compare'}
     <Compare {comp} {cartoons} modelIndex={MODEL_INDEX} ids={TABS} onopen={(id, s) => go(`${id}/${s}`)} />
   {:else if view.kind === 'about'}
-    <About {manifest} {refs} modelIndex={MODEL_INDEX} complexIds={TABS} compositionVersion={comp?.version} />
+    {#await loadAbout() then { default: About }}
+      <About {manifest} {refs} modelIndex={MODEL_INDEX} complexIds={TABS} compositionVersion={comp?.version} />
+    {:catch}<!-- the reload notice is showing -->
+    {/await}
   {:else if view.kind === 'missing'}
     <div class="card panel narrow"><p>No page at <code>#/{view.path}</code>. <a href={href('cBAF')}>Go to cBAF</a>.</p></div>
   {/if}

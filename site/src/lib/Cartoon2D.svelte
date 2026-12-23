@@ -37,7 +37,8 @@
     // sit above the "not resolved" chips row when the complex has one
     return { L, x: fx + 14 / px, y: fy + fs - (cartoon.ghosts_flat?.length ? 46 : 16) / px };
   });
-  const px = $derived(Math.min(width, height) / fs);                  // screen px per Angstrom
+  // screen px per Angstrom; the box measures 0 mid-layout, and sizes divide by this
+  const px = $derived(Math.max(1, Math.min(width, height)) / fs);
   const LABEL_PX = 12.5;
 
   function slotMates(sym) {

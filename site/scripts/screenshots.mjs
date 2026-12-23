@@ -59,6 +59,9 @@ if (part('cartoons')) for (const id of ['cBAF', 'PBAF', 'ncBAF']) {
   await p.waitForTimeout(2200);
   const ok = await p.evaluate(() => document.querySelectorAll('.cartoon2d .piece').length > 0);
   await p.screenshot({ path: `${OUT}/cartoon-${id}.png`, fullPage: true });
+  // a box with no size yet (mid-layout) must not put Infinity into the drawing
+  await p.evaluate(() => { document.querySelector('.cartoon2d').style.display = 'none'; });
+  await p.waitForTimeout(300);
   if (p.errs.length || !ok) bad++;
   console.log(`cartoon-${id}`.padEnd(16), p.errs.length ? 'ERR ' + p.errs.join(' | ') : ok ? 'ok' : 'NO CARTOON');
   await p.close();
@@ -105,6 +108,11 @@ if (part('errors')) {
     }),
     check('missing JS chunk', '#/cBAF', (p) => p.route(/assets\/PBAF-.*\.js/, (r) => r.fulfill({ status: 404, body: '' })),
       async (p) => { await p.evaluate(() => { location.hash = '#/PBAF'; }); await see(p, 'Part of the page did not load'); }),
+    check('missing search chunk', '#/cBAF', (p) => p.route(/assets\/SearchSheet-.*\.js/, (r) => r.fulfill({ status: 404, body: '' })),
+      async (p) => {
+        await press(p, 'Search'); await see(p, 'Part of the page did not load');
+        await p.keyboard.press('Escape'); await p.waitForFunction(() => location.hash === '#/');   // keys still work
+      }),
     // GBM and LGG share cBioPortal's cancer_type; both must get a row
     check('studies sharing a type', '#/cBAF/SMARCB1', (p) => p.route('**/SMARCB1.tcga.json', async (r) => {
       const j = await (await r.fetch()).json();
