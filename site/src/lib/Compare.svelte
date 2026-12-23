@@ -82,7 +82,7 @@
 
   <div class="panels">
     {#each ids as id, i (id)}
-      <figure class="panel card" in:fly={{ y: 18, duration: reduce ? 0 : 480, delay: reduce ? 0 : 80 * i, easing: backOut }}>
+      <figure class="panel card" in:fly={{ y: 18, duration: reduce ? 0 : 200, easing: backOut }}>
         <figcaption>
           <a href="#/{id}" class="ptitle">{id}</a>
           <span class="muted">{comp.complexes[id].name} · {modelIndex[id].pdb}</span>

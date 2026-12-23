@@ -26,34 +26,45 @@
   import { CLINVAR_TIP, cancerName, studyCode } from './lib/glossary.js';
   import { indexVariants, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
+  import { device, rich, reduceMotion } from './lib/device.svelte.js';
   import About from './lib/About.svelte';
 
-  // 3D models: the small index (structure, chain symbols) and cBAF's beads load
-  // up front; PBAF / ncBAF beads are separate chunks prefetched once idle.
+  // 3D models: only the small index (structure, chain symbols) loads up front.
+  // Beads are separate chunks, fetched when the 3D view (or a morph) needs them.
   import MODEL_INDEX from './lib/models/index.json';
-  import cBAFModel from './lib/models/cBAF.json';
-  const LAZY_MODELS = import.meta.glob(['./lib/models/*.json', '!./lib/models/cBAF.json', '!./lib/models/index.json'],
+  const LAZY_MODELS = import.meta.glob(['./lib/models/*.json', '!./lib/models/index.json'],
     { import: 'default' });
-  let models = $state.raw({ cBAF: cBAFModel });
+  let models = $state.raw({});
 
-  // Stage view: spinning 3D model or flat 2D cartoon (complex view only; the
-  // select screen always spins). Remembered per browser; cartoon is forced when
-  // WebGL is unavailable.
+  // Stage view: spinning 3D model or flat 2D cartoon. Phones and touch screens
+  // start with the cartoon, on the select screen too; elsewhere the select screen
+  // always spins. A choice made with the switch is remembered per browser; the
+  // cartoon is forced when WebGL is unavailable.
   const CARTOONS = import.meta.glob('./lib/cartoons/*.json', { import: 'default' });
   let cartoons = $state.raw({});
-  let viewMode = $state((() => { try { return localStorage.getItem('stageMode') || '3d'; } catch { return '3d'; } })());
+  let viewMode = $state((() => {
+    const auto = device.light ? 'cartoon' : '3d';
+    try {
+      // `stageMode` was written on every visit, so an old '3d' there is not a choice
+      return localStorage.getItem('stageView') || (localStorage.getItem('stageMode') === 'cartoon' ? 'cartoon' : auto);
+    } catch { return auto; }
+  })());
+  function chooseView(m) { viewMode = m; try { localStorage.setItem('stageView', m); } catch {} }
   let noGL = $state(false);
   let cartoonScale = $state((() => { try { return localStorage.getItem('cartoonScale') || 'fit'; } catch { return 'fit'; } })());
   $effect(() => { try { localStorage.setItem('cartoonScale', cartoonScale); } catch {} });
-  $effect(() => { try { localStorage.setItem('stageMode', viewMode); } catch {} });
-  const showCartoon = $derived((viewMode === 'cartoon' || noGL) && view.kind === 'complex');
+  const showCartoon = $derived(view.kind === 'complex' ? viewMode === 'cartoon' || noGL
+    : view.kind === 'select' && (noGL || (device.light && viewMode === 'cartoon')));
+  // Mounted at its first use, then kept (paused) behind the cartoon so switching back is instant.
+  let used3D = $state(false);
+  $effect(() => { if (onStage && !showCartoon) used3D = true; });
   function loadCartoon(id) {
     if (cartoons[id]) return;
     CARTOONS[`./lib/cartoons/${id}.json`]?.().then((c) => { cartoons = { ...cartoons, [id]: c }; }).catch(() => {});
   }
   $effect(() => {
     if (view.kind === 'compare') TABS.forEach(loadCartoon);
-    else if (view.kind === 'complex' && (viewMode === 'cartoon' || noGL)) loadCartoon(view.id);
+    else if (showCartoon) loadCartoon(stageId);
   });
   let cartoonEl = $state();
   const loading = {};
@@ -65,6 +76,7 @@
       .catch((e) => { delete loading[id]; throw e; }));
   }
   $effect(() => {
+    if (!used3D) return;
     const idle = window.requestIdleCallback ?? ((cb) => setTimeout(cb, 1200));
     idle(() => TABS.forEach((id) => loadModel(id).catch(() => {})));
   });
@@ -112,8 +124,10 @@
   const stageId = $derived(view.kind === 'complex' ? view.id : pickId);
   $effect(() => { if (view.kind === 'complex') pickId = view.id; });
   // Keep showing the last model until the requested one arrives (then it beams in).
-  let shownModel = $state.raw(cBAFModel);
+  // A cartoon needs the beads only as the start of the morph into the domain map.
+  let shownModel = $state.raw(null);
   $effect(() => {
+    if (!onStage || (showCartoon && !rich())) return;
     const id = stageId;
     if (models[id]) shownModel = models[id];
     else loadModel(id).then((m) => { if (stageId === id) shownModel = m; }).catch(() => {});
@@ -125,7 +139,7 @@
   let morphSrc = $state.raw(null);   // {sym, points, color} while a morph is pending
   let lolli = $state.raw(null);      // target API of the mounted Lollipop
   function startMorph(src) {
-    if (!DATA_GENES.includes(src.sym)) return;
+    if (!rich() || !DATA_GENES.includes(src.sym)) return;
     morphSrc = src;
     overlay?.run(src, () => {
       if (lolli?.gene !== src.sym) return null;
@@ -138,7 +152,7 @@
   let hotList = $state(null);   // subunit under the cursor in the side panel
 
   function onpick(s) {
-    if (s === '__complex__') return go(pickId);
+    if (s === '__complex__' || (s && view.kind === 'select')) return go(pickId);
     if (view.kind !== 'complex') return;
     if (!s) return sym ? go(view.id) : null;
     const sl = slotFor(complex, s);
@@ -171,8 +185,10 @@
       const own = m?.chains.find((ch) => ch.symbol === s.symbol);
       const items = [];
       if (own?.source) items.push({ pmid: own.source.pmid, label: `${s.symbol} placed from PDB ${own.source.pdb} by superposition` });
-      else if (own || idx?.chains.some((ch) => ch.symbol === s.symbol)) items.push({ pmid: idx.pmid, label: `3D model: PDB ${idx.pdb}` });
-      groups.push({ title: 'Structure', note: items.length ? '' : `${s.symbol} is not resolved in the ${c.id} structure (PDB ${idx?.pdb}).`, items });
+      else if (own || idx?.chains.some((ch) => ch.symbol === s.symbol && ch.tier === 'experimental')) items.push({ pmid: idx.pmid, label: `3D model: PDB ${idx.pdb}` });
+      groups.push({ title: 'Structure', note: items.length ? ''
+        : idx?.chains.some((ch) => ch.symbol === s.symbol) ? `${s.symbol} is placed from another structure; loading its source…`
+        : `${s.symbol} is not resolved in the ${c.id} structure (PDB ${idx?.pdb}).`, items });
     }
     if (gene?.civic?.length) groups.push({ title: 'Clinical evidence (CIViC)',
       items: Object.values(gene.civic.reduce((by, e) => {
@@ -287,11 +303,12 @@
   function selectVariant(k) { const r = variantIx?.byKey.get(k); if (r) location.hash = variantHref(r); }
 
   // ---- motion --------------------------------------------------------------
-  const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const ms = (d) => (reduce ? 0 : d);
+  // Panel text settles within 200 ms so it can be read at once; count-ups are extra.
+  const ms = (d) => (reduceMotion ? 0 : d);
+  const richMs = (d) => (rich() ? d : 0);
   // Numbers count up when a subunit card opens.
-  const freqT = new Tween(0, { duration: ms(1100), easing: cubicOut });
-  const totalT = new Tween(0, { duration: ms(900), easing: cubicOut });
+  const freqT = new Tween(0, { duration: richMs(1100), easing: cubicOut });
+  const totalT = new Tween(0, { duration: richMs(900), easing: cubicOut });
   $effect(() => { freqT.set(0, { duration: 0 }); if (tcga) freqT.target = tcga.k / tcga.n; });
   $effect(() => { totalT.set(0, { duration: 0 }); if (classCounts) totalT.target = classTotal; });
 
@@ -402,7 +419,7 @@
   <section class="card panel">
     <header class="panel-head">
       <div class="head-suggest">
-        <button class="btn cite-btn" onclick={() => (citeFor = { s, c })}>Citations</button>
+        <button class="btn cite-btn" onclick={() => { citeFor = { s, c }; if (c) loadModel(c.id).catch(() => {}); }}>Citations</button>
         <SuggestButton ctx={sctx(s.symbol, 'Subunit identity (name, aliases, identifiers)',
           () => [`Symbol: ${s.symbol}${s.common_name ? ` (${s.common_name})` : ''}`, `Name: ${s.name}`,
                  `UniProt: ${s.uniprot} (${s.uniprot_length} aa)`, `HGNC: ${s.hgnc_id}`,
@@ -476,7 +493,7 @@
 
       {#if view.pchange}
         {#key `${view.pchange}/${view.allele}`}
-          <div in:fly={{ y: 14, duration: ms(420), easing: backOut }}>
+          <div in:fly={{ y: 10, duration: ms(200), easing: cubicOut }}>
             {#if found}
               <MutationPanel {found} index={variantIx} label={view.pchange} {gene} {tcga} {refs} symbol={s.symbol}
                              civicGene={gene.civic ?? []} dataVersion={manifest?.data_version}
@@ -567,7 +584,7 @@
     <p class="eyebrow">Choose a complex</p>
     <div class="who">
       {#key pickId}
-        <h2 class="big" in:fly={{ y: 14, duration: ms(380), easing: backOut }}>{pickId}</h2>
+        <h2 class="big" in:fly={{ y: 14, duration: ms(200), easing: backOut }}>{pickId}</h2>
       {/key}
       <p class="fullname">{c.name} · <span class="muted">{c.species}</span></p>
     </div>
@@ -653,11 +670,11 @@
         {#if view.kind === 'complex' && !noGL}
           <div class="mode-switch" role="radiogroup" aria-label="Stage view">
             {#each [['3d', '3D'], ['cartoon', 'Cartoon']] as [m, label]}
-              <button role="radio" aria-checked={viewMode === m} class:on={viewMode === m} onclick={() => (viewMode = m)}>{label}</button>
+              <button role="radio" aria-checked={viewMode === m} class:on={viewMode === m} onclick={() => chooseView(m)}>{label}</button>
             {/each}
           </div>
         {/if}
-        {#if showCartoon}
+        {#if showCartoon && view.kind === 'complex'}
           <div class="mode-switch scale-switch" role="radiogroup" aria-label="Cartoon scale"
                transition:fly={{ y: -6, duration: ms(220) }}>
             {#each [['fit', 'Fit'], ['shared', 'Same scale']] as [m, label]}
@@ -667,17 +684,21 @@
             {/each}
           </div>
         {/if}
+        {#if used3D && shownModel}
         <div class="layer" class:hidden-layer={showCartoon} inert={showCartoon}>
           <Complex3D model={shownModel} mode={view.kind === 'select' ? 'select' : 'complex'}
                      selected={sym} highlight={hotList} complex={{ id: stageId, ...comp.complexes[stageId] }}
                      {onpick} onhover={(s) => (hot3d = s)} onmorphsource={showCartoon ? null : startMorph}
                      onglfail={() => (noGL = true)} paused={showCartoon} />
         </div>
+        {:else if !showCartoon || !cartoons[stageId]}
+          <div class="stage-wait"><p class="empty">Loading {stageId}…</p></div>
+        {/if}
         {#if showCartoon && cartoons[stageId]}
-          <div class="layer cartoon-layer" transition:fade={{ duration: ms(320) }}>
+          <div class="layer cartoon-layer" class:solo={!(used3D && shownModel)} transition:fade={{ duration: ms(320) }}>
             <Cartoon2D bind:this={cartoonEl} cartoon={cartoons[stageId]} model={models[stageId]} scaleMode={cartoonScale}
                        complex={{ id: stageId, ...comp.complexes[stageId] }} selected={sym} highlight={hotList}
-                       {onpick} onhover={(s) => (hot3d = s)} onmorphsource={startMorph} />
+                       {onpick} onhover={(s) => (hot3d = s)} onmorphsource={rich() ? startMorph : null} />
             {#if cartoons[stageId].ghosts_flat.length}
               <div class="unresolved">
                 <span class="muted">Not resolved in {cartoons[stageId].pdb}:</span>
@@ -688,7 +709,7 @@
             {/if}
           </div>
         {/if}
-        {#if showCartoon && cartoons[stageId]}
+        {#if showCartoon && cartoons[stageId] && view.kind === 'complex'}
           <p class="stage-hint cartoon-caption">
             Front view of <a href="https://www.rcsb.org/structure/{cartoons[stageId].pdb}" target="_blank" rel="noopener">{cartoons[stageId].pdb}</a>.
             Each colour is the part of a subunit visible from this side; dashed circles are members not resolved in the structure.
@@ -698,15 +719,15 @@
           </p>
         {:else}
           <p class="stage-hint" class:gone={view.kind !== 'select'}>
-            {MODEL_INDEX[stageId].pdb} · drag to rotate after selecting
+            {MODEL_INDEX[stageId].pdb} · {showCartoon ? 'front view' : 'drag to rotate after selecting'}
           </p>
         {/if}
       </div>
       <aside class="deck">
         {#key view.kind === 'select' ? 'select' : `${complex.id}/${sym ?? ''}`}
           <div class="card-in"
-               in:fly={{ x: 60, duration: ms(560), delay: ms(view.kind === 'select' ? 120 : sym ? 240 : 160), easing: backOut }}
-               out:fly={{ x: -40, duration: ms(220), easing: cubicOut }}>
+               in:fly={{ x: 24, duration: ms(200), easing: cubicOut }}
+               out:fly={{ x: -24, duration: ms(120), easing: cubicOut }}>
             {#if view.kind === 'select'}
               {@render selectPanel()}
             {:else if subunit}
@@ -764,8 +785,7 @@
     position: sticky; top: 0; z-index: 10;
     display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
     padding: 12px clamp(16px, 4vw, 40px);
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
-    backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
+    background: var(--bg); border-bottom: 1px solid var(--line);
   }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; color: var(--ink); letter-spacing: -0.01em; }
   .brand:hover { text-decoration: none; }
@@ -795,12 +815,14 @@
   .layer { transition: opacity 320ms ease, transform 420ms cubic-bezier(.3,1.2,.5,1); }
   .hidden-layer { opacity: 0; transform: scale(0.97); pointer-events: none; }
   .cartoon-layer { position: absolute; inset: 0 0 auto 0; }
+  .cartoon-layer.solo { position: relative; }     /* no 3D view underneath to give the stage its height */
+  .stage-wait { aspect-ratio: 1 / 1; max-height: calc(100vh - 120px); display: grid; place-items: center; }
   .cartoon-layer .unresolved { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px;
     justify-content: center; align-items: center; font-size: 12.5px; }
   .cartoon-layer .unresolved .chip { cursor: pointer; border-style: dashed; }
   .mode-switch { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; gap: 2px; padding: 3px;
-    border-radius: 999px; background: color-mix(in srgb, var(--surface) 85%, transparent); border: 1px solid var(--line);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 8%); backdrop-filter: blur(6px); }
+    border-radius: 999px; background: var(--surface); border: 1px solid var(--line);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 8%); }
   .scale-switch { top: 46px; }
   .scale-switch button { font-size: 11.5px; padding: 3px 10px; }
   .mode-switch button { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 4px 12px; border-radius: 999px;

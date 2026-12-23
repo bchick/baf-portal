@@ -103,7 +103,7 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 40; background: rgb(10 14 20 / 18%); backdrop-filter: blur(1.5px); }
+  .scrim { position: fixed; inset: 0; z-index: 40; background: rgb(10 14 20 / 18%); }
   .sheet {
     position: fixed; z-index: 41; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
     width: min(430px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;

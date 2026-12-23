@@ -17,6 +17,7 @@
   // springs and never jumps. Swapping models plays a scan-line "beam in".
   import { onMount } from 'svelte';
   import { colorOf } from './colors.js';
+  import { device, rich, reduceMotion as reduce } from './device.svelte.js';
 
   const ATOM_URLS = import.meta.glob('./models/*.atoms.bin', { query: '?url', import: 'default', eager: true });
   const ATOM_R = [1.6, 1.5, 1.8];   // Å: carbon, other, sulfur (Illustrate's enlarged radii)
@@ -28,10 +29,11 @@
     paused = false,   // hidden behind the cartoon: render nothing (unseen frames are not paced)
   } = $props();
 
-  const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const BEAD = 3.9;          // Å, bead radius
   const EXPLODE = 30;        // Å, how far unselected chains move out
   const SPIN = 0.5;          // rad/s on the select screen
+  const SPIN_MS = 6000;      // ... easing to rest this long after the last interaction
+  const PICK_MS = 60;        // hover picking reads a pixel back from the GPU, which stalls it
   const TAU = Math.PI * 2;
   const MAXC = 32;           // chains per model (shader uniform arrays)
 
@@ -89,7 +91,7 @@
       atoms: null, atomVao: null,
     };
     prepCache.set(m, p);
-    loadAtoms(p);
+    if (!device.light) loadAtoms(p);      // touch screens keep the residue beads
     return p;
   }
 
@@ -119,7 +121,7 @@
     const p = prepare(model);
     if (!cur) { cur = p; return; }
     if (p === cur || p === next) return;
-    if (reduce) { cur = p; return; }
+    if (!rich()) { cur = p; kick(); return; }
     if (next) cur = next;          // swap interrupted: settle the previous one
     next = p; swapT = 0; kick();
   });
@@ -170,7 +172,7 @@
   $effect(() => {
     const p = next ?? cur;
     if (!p) return;
-    if (mode === 'complex' && selected && selected !== lastSelected && !reduce) {
+    if (mode === 'complex' && selected && selected !== lastSelected && rich()) {
       const points = screenPoints(p, selected);
       if (points.length) onmorphsource?.({ sym: selected, points, color: colorOf(selected) });
     }
@@ -198,7 +200,7 @@
       [S.tx.t, S.ty.t, S.tz.t] = p.center;
       S.explode.t = 0; S.focus.t = 0; S.labels.t = 1;
     }
-    kick();
+    wake();
   });
 
   // ---- palette (re-read on theme change) --------------------------------------
@@ -290,7 +292,7 @@
   //   shadow           fraction of 12 samples within sR Å that sit well in front
   const EFS = `#version 300 es
     precision highp float;
-    uniform sampler2D colTex, idTex; uniform float k, pxPerA, lo, hi, zCap, sR, sMax, contour;
+    uniform sampler2D colTex, idTex; uniform float k, pxPerA, lo, hi, zCap, sR, sMax, contour; uniform bool shadows;
     uniform vec3 ink;
     uniform float faintA[${MAXC}], faintB[${MAXC}];
     out vec4 outColor;
@@ -313,6 +315,7 @@
       }
       vec3 c = texelFetch(colTex, q, 0).rgb;
       // soft shadow from atoms in front, on a ring of sR Å
+      if (shadows) {
       float occ = 0.0;
       float rp = sR * pxPerA;
       for (int j = 0; j < 12; j++) {
@@ -322,6 +325,7 @@
         occ += smoothstep(1.0, 6.0, z - depthOf(n));
       }
       c *= 1.0 - sMax * occ / 12.0;
+      }
       int ch = int(id.r * 255.0 + 0.5) - 1;
       float fa = int(id.g * 255.0 + 0.5) == 2 ? faintB[ch] : faintA[ch];
       float line = contour * smoothstep(lo, hi, steps);
@@ -492,8 +496,9 @@
     hoverSym = sym; onhover(sym); kick();
   }
   function onmove(e) {
+    wake();
     const r = cvs.getBoundingClientRect();
-    pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    pointer = e.pointerType === 'touch' ? null : { x: e.clientX - r.left, y: e.clientY - r.top };   // touch has no hover
     if (drag) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
       if (drag.moved && mode === 'complex') {
@@ -507,7 +512,7 @@
       kick();
       return;
     }
-    wantPick = true; kick();
+    wantPick = !!pointer; kick();
   }
   function ondown(e) {
     drag = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, vx: 0 };
@@ -521,42 +526,50 @@
     onpick(mode === 'select' ? '__complex__' : pick(e.clientX - r.left, e.clientY - r.top));
   }
   function onleave() { pointer = null; if (!drag) setHover(null); }
-  let wantPick = false;
+  function oncancel() { drag = null; pointer = null; }      // the browser took the gesture for scrolling
+  let wantPick = false, lastPick = 0;
 
   // ---- render loop ----------------------------------------------------------------
   let raf = 0, last = 0;
   // Adaptive resolution: if animated frames keep running slow (integrated GPUs
   // on high-DPI screens), drop to 1 device pixel per CSS pixel for the session.
-  let slowEma = 0, slowN = 0, lowPower = false;
+  let slowEma = 0, slowN = 0;
   function watchFrameTime(ms) {
-    if (lowPower || PR <= 1) return;
+    if (device.lowPower) return;
     slowEma = slowN ? slowEma * 0.9 + ms * 0.1 : ms; slowN++;
     if (slowN > 30 && slowEma > 24) {
-      lowPower = true; resize();
-      console.info(`3D view: frames averaged ${slowEma.toFixed(0)} ms, rendering at 1x resolution`);
+      device.lowPower = true; resize();
+      console.info(`3D view: frames averaged ${slowEma.toFixed(0)} ms, rendering at 1x resolution without shadows`);
     }
   }
-  function kick() { if (!raf && gl && !paused) { last = performance.now(); raf = requestAnimationFrame(frame); } }
-  $effect(() => {
-    if (paused) { cancelAnimationFrame(raf); raf = 0; } else kick();
-  });
+  // Nothing is drawn while the stage is covered, scrolled away or in a hidden tab.
+  let offscreen = false;
+  const asleep = () => paused || offscreen || document.hidden;
+  let spinV = 0, wokeAt = 0;
+  function wake() { wokeAt = performance.now(); kick(); }
+  function pauseOrKick() { if (asleep()) { cancelAnimationFrame(raf); raf = 0; } else kick(); }
+  function kick() { if (!raf && gl && !asleep()) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  $effect(() => { paused; pauseOrKick(); });
 
   function frame(now) {
     raf = 0;
-    if (paused) return;
+    if (asleep()) return;
     const raw = now - last;
     // `now` is when the frame began, which can precede kick()'s clock reading on a
     // busy page; a negative step would make the springs diverge.
     const dt = Math.max(0, Math.min(1 / 30, raw / 1000)); last = now;
     if (raw > 0 && raw < 250) watchFrameTime(raw);
-    if (mode === 'select' && !reduce && !drag) S.yaw.t += SPIN * dt;
+    const spin = mode === 'select' && !reduce && !drag && performance.now() - wokeAt < SPIN_MS ? 1 : 0;
+    spinV += (spin - spinV) * (1 - Math.exp(-dt * 2.5));
+    if (!spin && spinV < 0.01) spinV = 0;
+    if (mode === 'select') S.yaw.t += SPIN * spinV * dt;
     for (const s of Object.values(S)) step(s, dt);
     if (next) {
       swapT = Math.min(1, swapT + dt / 0.6);
       if (swapT >= 1) { cur = next; next = null; }
     }
     const busy = draw(dt);
-    if (mode === 'select' || !settled() || next || busy || drag) raf = requestAnimationFrame(frame);
+    if ((mode === 'select' && (spin || spinV)) || !settled() || next || busy || drag || (wantPick && pointer)) raf = requestAnimationFrame(frame);
   }
 
   let labelEls = $state({});
@@ -599,6 +612,7 @@
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fb.id); gl.uniform1i(eu.idTex, 1);
     gl.uniform1f(eu.k, Math.max(1, Math.round(PR * 1.15)));
     gl.uniform3fv(eu.ink, pal.ink);
+    gl.uniform1i(eu.shadows, device.light || device.lowPower ? 0 : 1);
     gl.uniform1f(eu.pxPerA, camA.scale * PR);
     // Illustrate contour card "3.0,10.0,4,0.0,5.0": ramp lo..hi, steps capped at 5 Å
     gl.uniform1f(eu.lo, 3.0); gl.uniform1f(eu.hi, 10.0); gl.uniform1f(eu.zCap, 5.0);
@@ -620,7 +634,8 @@
       inkCtx.fillStyle = gr; inkCtx.fillRect(0, (scan - 14) * PR, ink.width, 28 * PR);
     }
     positionLabels(pB ?? pA, camera(pB ?? pA));
-    if (pointer && !drag && (wantPick || busy || mode === 'select' || !settled())) { wantPick = false; setHover(pick(pointer.x, pointer.y)); }
+    if (pointer && !drag && (wantPick || busy || spinV || !settled())
+        && performance.now() - lastPick > PICK_MS) { wantPick = false; lastPick = performance.now(); setHover(pick(pointer.x, pointer.y)); }
     return busy;
   }
 
@@ -664,7 +679,7 @@
   function resize() {
     const r = wrap.getBoundingClientRect();
     W = r.width; H = r.height;
-    PR = lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    PR = device.light || device.lowPower ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     for (const c of [cvs, ink]) { c.width = Math.round(W * PR); c.height = Math.round(H * PR); }
     kick();
   }
@@ -675,14 +690,18 @@
     readPalette();
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
+    const io = new IntersectionObserver(([e]) => { offscreen = !e.isIntersecting; pauseOrKick(); });
+    io.observe(wrap);
+    document.addEventListener('visibilitychange', pauseOrKick);
     const mo = new MutationObserver(readPalette);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const mq = matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', readPalette);
     const lost = (e) => { e.preventDefault(); glFailed = true; onglfail(); };
     cvs.addEventListener('webglcontextlost', lost);
-    kick();
+    wake();
     return () => {
+      io.disconnect(); document.removeEventListener('visibilitychange', pauseOrKick);
       ro.disconnect(); mo.disconnect(); mq.removeEventListener('change', readPalette);
       cvs.removeEventListener('webglcontextlost', lost); cancelAnimationFrame(raf);
     };
@@ -692,7 +711,7 @@
 <div class="stage3d" class:select={mode === 'select'} class:grab={mode === 'complex'} class:pointing={!!hoverSym} bind:this={wrap}>
   <div class="pedestal" aria-hidden="true"></div>
   <canvas bind:this={cvs} aria-hidden="true"
-          onpointermove={onmove} onpointerdown={ondown} onpointerup={onup} onpointerleave={onleave}></canvas>
+          onpointermove={onmove} onpointerdown={ondown} onpointerup={onup} onpointerleave={onleave} onpointercancel={oncancel}></canvas>
   <canvas bind:this={ink} class="ink" aria-hidden="true"></canvas>
   {#if glFailed}
     <p class="nogl">3D view needs WebGL2. Use the subunit list to explore this complex.</p>
@@ -728,7 +747,7 @@
 </div>
 
 <style>
-  .stage3d { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: calc(100vh - 120px); user-select: none; touch-action: none; }
+  .stage3d { position: relative; width: 100%; aspect-ratio: 1 / 1; max-height: calc(100vh - 120px); user-select: none; touch-action: pan-y; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .ink { pointer-events: none; }
   .grab canvas { cursor: grab; }

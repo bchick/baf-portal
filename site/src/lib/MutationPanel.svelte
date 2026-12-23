@@ -373,7 +373,7 @@
   .cls-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .cls-pill {
     display: inline-block; padding: 3px 12px; border-radius: 999px; font-weight: 600; font-size: 13.5px;
-    background: var(--cls); color: #fff; animation: pop 420ms cubic-bezier(.3,1.6,.5,1) both;
+    background: var(--cls); color: #fff; animation: pop 200ms ease-out both;
   }
   .cls-pill.neutral { background: var(--line-2); color: var(--ink); }
   .stars { color: var(--c-conf); letter-spacing: 1px; font-size: 13px; }
@@ -420,9 +420,8 @@
   .tier-note { margin: -4px 0 8px; font-size: 12px; color: var(--ink-3); }
 
   .refs { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 8px; }
-  .ref { font-size: 13px; animation: rise 360ms cubic-bezier(.2,.9,.3,1.2) both; }
-  .ref:nth-child(2) { animation-delay: 40ms; } .ref:nth-child(3) { animation-delay: 80ms; }
-  .ref:nth-child(4) { animation-delay: 120ms; } .ref:nth-child(n+5) { animation-delay: 160ms; }
+  .ref { font-size: 13px; animation: rise 160ms ease-out both; }
+  .ref:nth-child(n+2) { animation-delay: 40ms; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
   .ref-who { font-weight: 600; }
   .ref-title { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

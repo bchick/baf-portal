@@ -18,6 +18,7 @@
   } = $props();
 
   const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const uid = $props.id();           // several cartoons can share a page (Compare), and SVG ids are global
   let svg = $state(), width = $state(600);
   // 'fit': this complex's own frame (matches the 3D view); 'shared': one frame
   // for all three complexes (same scale, nucleosome in the same place).
@@ -135,12 +136,12 @@
 <div class="cartoon2d" bind:clientWidth={width} class:focused={!!selected} class:compact>
   <svg bind:this={svg} viewBox="{fx} {fy} {fs} {fs}" role="group" aria-label="{cartoon.complex} cartoon, front view of {cartoon.pdb}">
     <defs>
-      <filter id="c2d-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <filter id="{uid}-shadow" x="-10%" y="-10%" width="120%" height="120%">
         <feDropShadow dx="0" dy={3 / px} stdDeviation={4 / px} flood-color="#000" flood-opacity="0.16" />
       </filter>
     </defs>
 
-    <g filter="url(#c2d-shadow)">
+    <g filter="url(#{uid}-shadow)">
       {#each cartoon.pieces as p, i (i)}
         {#if p.sym}
           <path d={p.d} fill-rule="evenodd" class="piece" data-fill={colorOf(p.sym)} style:fill={colorOf(p.sym)}

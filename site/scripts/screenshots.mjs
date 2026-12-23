@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|errors|keys|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|keys|phone|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -137,6 +137,44 @@ if (part('keys')) {
   if (!ok) bad++;
   console.log('esc in citations'.padEnd(16), ok ? 'ok' : `FAIL closed=${shut}, then ${first}, then ${second} ${p.errs.join(' | ')}`);
   await p.close();
+}
+
+// A phone gets the cartoon: no 3D downloads, no frames while idle, no overflow,
+// and 3D still works when asked for.
+if (part('phone')) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage();
+  const errs = [], got = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('request', (r) => got.push(r.url()));
+  await p.addInitScript(() => {
+    window.frames_ = 0;
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => raf((t) => { window.frames_++; f(t); });
+  });
+  const why = [];
+  for (const hash of ['#/', '#/cBAF', '#/cBAF/SMARCA4', '#/cBAF/SMARCA4/p.Arg1192His']) {
+    await p.goto(BASE + hash);
+    await p.locator('.cartoon2d .piece').first().waitFor({ timeout: 15000 });
+    await p.waitForTimeout(2500);
+    const n = await p.evaluate(() => new Promise((res) => { const a = window.frames_; setTimeout(() => res(window.frames_ - a), 1000); }));
+    if (n) why.push(`${hash}: ${n} idle frames`);
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) why.push(`${hash}: overflow`);
+    await p.screenshot({ path: `${OUT}/phone-${hash.replace(/\W+/g, '_')}.png` });
+  }
+  // bead models start with {"complex": in their chunk; tell them from cartoons by content
+  const js = [...new Set(got.filter((u) => /assets\/(cBAF|PBAF|ncBAF)-.*\.js/.test(u)))];
+  for (const u of js) if (/beads/.test(await (await fetch(u)).text())) why.push(`bead model fetched: ${u.split('/').pop()}`);
+  if (got.some((u) => u.includes('.atoms'))) why.push('atoms fetched');
+  await p.goto(BASE + '#/cBAF');
+  await p.getByRole('radio', { name: '3D' }).click();
+  await p.locator('.stage3d canvas').first().waitFor({ timeout: 10000 });
+  await p.waitForTimeout(1500);
+  if (got.some((u) => u.includes('.atoms'))) why.push('atoms fetched for touch 3D');
+  await p.screenshot({ path: `${OUT}/phone-3d.png` });
+  if (why.length || errs.length) bad++;
+  console.log('phone'.padEnd(16), [...why, ...errs].join(' | ') || 'ok');
+  await ctx.close();
 }
 
 // Frame rate while spinning on the select screen (real clock).

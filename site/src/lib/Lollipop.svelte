@@ -12,6 +12,7 @@
   import { untrack } from 'svelte';
   import { Spring } from 'svelte/motion';
   import { ticks as niceTicks } from 'd3-array';
+  import { rich } from './device.svelte.js';
   import { classKey, CLASS_ORDER, CLASS_COLOR } from './colors.js';
 
   let { gene, tcga = null, color = 'var(--accent)', selPos = null, onselect = () => {},
@@ -146,7 +147,7 @@
   let fallback = 0;
   function playIntro() {
     veiled = false;
-    if (reduce) return;
+    if (!rich()) return;
     intro = true;
     setTimeout(() => (intro = false), 1400);
   }
