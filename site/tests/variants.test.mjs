@@ -1,5 +1,5 @@
 // Variant links. Synthetic cases always run; the exhaustive ones need built
-// data (`pixi run build-data`) and skip without it.     node --test tests/
+// data (`pixi run build-data`) and skip without it.     npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
