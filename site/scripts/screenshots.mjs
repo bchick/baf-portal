@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -62,6 +62,50 @@ if (part('cartoons')) for (const id of ['cBAF', 'PBAF', 'ncBAF']) {
   if (p.errs.length || !ok) bad++;
   console.log(`cartoon-${id}`.padEnd(16), p.errs.length ? 'ERR ' + p.errs.join(' | ') : ok ? 'ok' : 'NO CARTOON');
   await p.close();
+}
+
+// Failed loads: each must say so and recover, never sit on "Loading".
+if (part('errors')) {
+  const check = async (name, hash, setup, steps) => {
+    const p = await page(1400, 'light');
+    await p.addInitScript(() => localStorage.setItem('stageMode', 'cartoon'));
+    let why = '';
+    try {
+      await setup(p);
+      await p.goto(BASE + hash);
+      await steps(p);
+    } catch (e) { why = e.message.split('\n')[0]; }
+    // the browser logs each blocked request; only script errors count here
+    const errs = p.errs.filter((m) => !/Failed to load resource/.test(m));
+    if (why || errs.length) bad++;
+    console.log(`fail: ${name}`.padEnd(24), [why, ...errs].filter(Boolean).join(' | ') || 'ok');
+    await p.close();
+  };
+  const once = (p, glob, status) => p.route(glob, (r) => r.fulfill({ status, body: '' }), { times: 1 });
+  const see = (p, text) => p.getByText(text).first().waitFor({ timeout: 10000 });
+  const press = (p, name) => p.getByRole('button', { name, exact: true }).first().click();
+  await Promise.all([
+    check('gene, then retry', '#/cBAF/SMARCB1', (p) => once(p, '**/SMARCB1.json', 500), async (p) => {
+      await see(p, 'SMARCB1 variants did not load'); await press(p, 'Retry'); await see(p, 'ClinVar & UniProt variants');
+    }),
+    check('TCGA, then retry', '#/cBAF/SMARCB1', (p) => once(p, '**/SMARCB1.tcga.json', 500), async (p) => {
+      await see(p, 'TCGA mutations did not load'); await press(p, 'Retry'); await see(p, 'Protein-affecting mutations');
+    }),
+    check('base data, then retry', '#/', (p) => once(p, '**/complexes.json', 503), async (p) => {
+      await see(p, 'The data did not load'); await press(p, 'Retry'); await see(p, 'Choose a complex');
+    }),
+    check('new version deployed', '#/cBAF', async (p) => {
+      let n = 0;
+      await p.route('**/latest.json', (r) => (n++ ? r.fulfill({ json: { version: 'next' } }) : r.continue()));
+      await p.route('**/SMARCB1.json', (r) => r.fulfill({ status: 404, body: '' }));
+    }, async (p) => {
+      await p.locator('a.member', { hasText: 'SMARCB1' }).click();
+      await see(p, 'The site has new data since you opened this page'); await p.unrouteAll();
+      await press(p, 'Reload'); await see(p, 'ClinVar & UniProt variants');
+    }),
+    check('missing JS chunk', '#/cBAF', (p) => p.route(/assets\/PBAF-.*\.js/, (r) => r.fulfill({ status: 404, body: '' })),
+      async (p) => { await p.evaluate(() => { location.hash = '#/PBAF'; }); await see(p, 'Part of the page did not load'); }),
+  ]);
 }
 
 // Frame rate while spinning on the select screen (real clock).

@@ -2,17 +2,39 @@
 const base = import.meta.env.BASE_URL + 'data/';
 const cache = new Map();
 
-async function json(path) {
+// Failed requests leave the cache, so asking again retries them.
+function json(path, init) {
   if (!cache.has(path)) {
-    cache.set(path, fetch(base + path).then((r) => {
-      if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+    const p = fetch(base + path, init).then(async (r) => {
+      if (!r.ok) {
+        const e = new Error(`${path}: HTTP ${r.status}`);
+        e.updated = r.status === 404 && await versionChanged();
+        throw e;
+      }
       return r.json();
-    }));
+    });
+    cache.set(path, p);
+    p.catch(() => cache.delete(path));
   }
   return cache.get(path);
 }
 
-export async function latest() { return json('latest.json'); }
+// Only the newest data version is served, so a tab left open across a deploy
+// gets 404s. True when the site now serves a version other than this tab's.
+let shown = null;
+async function versionChanged() {
+  try {
+    const r = await fetch(base + 'latest.json', { cache: 'no-store' });
+    return !!shown && r.ok && (await r.json()).version !== shown;
+  } catch { return false; }
+}
+
+// no-cache: revalidate, or a reload could pick up the old version for 10 more minutes
+export async function latest() {
+  const l = await json('latest.json', { cache: 'no-cache' });
+  shown = l.version;
+  return l;
+}
 export async function complexes() { const l = await latest(); return json(l.path + 'complexes.json'); }
 export async function manifest() { const l = await latest(); return json(l.path + 'manifest.json'); }
 export async function refs() { const l = await latest(); return json(l.path + 'refs.json'); }

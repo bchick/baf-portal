@@ -49,7 +49,7 @@
   const showCartoon = $derived((viewMode === 'cartoon' || noGL) && view.kind === 'complex');
   function loadCartoon(id) {
     if (cartoons[id]) return;
-    CARTOONS[`./lib/cartoons/${id}.json`]?.().then((c) => { cartoons = { ...cartoons, [id]: c }; });
+    CARTOONS[`./lib/cartoons/${id}.json`]?.().then((c) => { cartoons = { ...cartoons, [id]: c }; }).catch(() => {});
   }
   $effect(() => {
     if (view.kind === 'compare') TABS.forEach(loadCartoon);
@@ -61,7 +61,8 @@
     if (models[id]) return Promise.resolve(models[id]);
     const f = LAZY_MODELS[`./lib/models/${id}.json`];
     if (!f) return Promise.reject(new Error(`no 3D model for ${id}`));
-    return (loading[id] ??= f().then((m) => { models = { ...models, [id]: m }; return m; }));
+    return (loading[id] ??= f().then((m) => { models = { ...models, [id]: m }; return m; })
+      .catch((e) => { delete loading[id]; throw e; }));
   }
   $effect(() => {
     const idle = window.requestIdleCallback ?? ((cb) => setTimeout(cb, 1200));
@@ -80,11 +81,18 @@
   // Subunits with mutation data: whatever the data build produced.
   const DATA_GENES = $derived(manifest ? Object.keys(manifest.genes) : []);
 
-  $effect(() => {
+  // Failed loads. `outdated`: this tab predates a deploy, so only a reload helps.
+  // Vite reports a missing JS chunk (same cause, or a dropped connection) as an event.
+  let outdated = $state(false);
+  let chunkFailed = $state(false);
+  function failed(e) { if (e.updated) outdated = true; return e.message; }
+  function loadBase() {
+    loadError = null;
     Promise.all([data.complexes(), data.refs(), data.manifest()])
       .then(([c, r, m]) => { comp = c; baseRefs = r; manifest = m; })
-      .catch((e) => { loadError = e.message; });
-  });
+      .catch((e) => { loadError = failed(e); });
+  }
+  $effect(loadBase);
 
   // ---- routing -------------------------------------------------------------
   const view = $derived.by(() => {
@@ -224,15 +232,27 @@
   // ---- per-gene data (loaded on demand) ------------------------------------
   let gene = $state.raw(null);
   let tcga = $state.raw(null);
-  let tcgaFailed = $state(false);
+  let geneError = $state(null);
+  let tcgaFailed = $state(null);
+  let refsFailed = $state(null);
   $effect(() => {
     const s = sym;
-    gene = null; tcga = null; tcgaFailed = false; geneRefs = {};
+    gene = null; tcga = null; geneRefs = {}; geneError = tcgaFailed = refsFailed = null;
     if (!s || !DATA_GENES.includes(s)) return;
-    data.gene(s).then((g) => { if (sym === s) gene = g; });
-    data.geneRefs(s).then((r) => { if (sym === s) geneRefs = r; }).catch(() => {});
-    data.tcga(s).then((t) => { if (sym === s) tcga = t; }).catch(() => { if (sym === s) tcgaFailed = true; });
+    loadGene(s); loadTcga(s); loadGeneRefs(s);
   });
+  function loadGene(s) {
+    geneError = null;
+    data.gene(s).then((g) => { if (sym === s) gene = g; }).catch((e) => { if (sym === s) geneError = failed(e); });
+  }
+  function loadTcga(s) {
+    tcgaFailed = null;
+    data.tcga(s).then((t) => { if (sym === s) tcga = t; }).catch((e) => { if (sym === s) tcgaFailed = failed(e); });
+  }
+  function loadGeneRefs(s) {
+    refsFailed = null;
+    data.geneRefs(s).then((r) => { if (sym === s) geneRefs = r; }).catch((e) => { if (sym === s) refsFailed = failed(e); });
+  }
 
   const classCounts = $derived.by(() => {
     if (!gene) return null;
@@ -315,6 +335,17 @@
       </a>
     {/each}
   </span>
+{/snippet}
+
+{#snippet loadFailed(what, detail, retry)}
+  <div class="load-failed" role="alert">
+    <p><b>{what} did not load.</b> <span class="muted small">{detail}</span></p>
+    {#if outdated}
+      <button class="btn" onclick={() => location.reload()}>Reload</button>
+    {:else}
+      <button class="btn" onclick={retry}>Retry</button>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet composition(c)}
@@ -410,6 +441,8 @@
     {#if !DATA_GENES.includes(s.symbol)}
       <p class="empty">No mutation data for {s.symbol} yet.
         <SuggestButton label="Suggest data to include" ctx={sctx(s.symbol, 'Mutation and disease data', 'No mutation data shown yet')} /></p>
+    {:else if geneError}
+      {@render loadFailed(`${s.symbol} variants`, geneError, () => loadGene(s.symbol))}
     {:else if !gene}
       <p class="empty">Loading {s.symbol} variants…</p>
     {:else}
@@ -419,6 +452,13 @@
           {gene.projection.mane_select.refseq} is {gene.projection.mane_select.length} aa, so MANE numbering
           differs after residue {gene.projection.alignment.blocks[0][2]}. Both notations are shown per variant.
         </p>
+      {/if}
+
+      {#if tcgaFailed}
+        {@render loadFailed('TCGA mutations', `${tcgaFailed}. Only ClinVar and UniProt variants are shown.`, () => loadTcga(s.symbol))}
+      {/if}
+      {#if refsFailed}
+        {@render loadFailed('Paper details', `${refsFailed}. Citations show PMIDs only, and retractions are not flagged.`, () => loadGeneRefs(s.symbol))}
       {/if}
 
       <div class="sub-row">
@@ -439,7 +479,7 @@
                              civicGene={gene.civic ?? []} dataVersion={manifest?.data_version}
                              closeHref={href(variantBase, s.symbol)} hrefFor={variantHref} />
             {:else if tcga || tcgaFailed}
-              <p class="variant"><b class="mono">{view.pchange}</b> is not among the mapped {s.symbol} variants.</p>
+              <p class="variant"><b class="mono">{view.pchange}</b> is not among the {tcgaFailed ? 'ClinVar and UniProt' : 'mapped'} {s.symbol} variants{#if tcgaFailed}{'. It may be a TCGA variant, which did not load'}{/if}.</p>
             {:else}
               <p class="empty">Looking up {view.pchange}…</p>
             {/if}
@@ -557,7 +597,7 @@
   </section>
 {/snippet}
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onvite:preloadError={() => (chunkFailed = true)} />
 <MorphOverlay bind:this={overlay} />
 <SuggestSheet />
 {#if citeFor}
@@ -588,11 +628,19 @@
 </header>
 
 <main>
+  {#if outdated || chunkFailed}
+    <div class="load-failed" role="alert">
+      <p>{outdated ? 'The site has new data since you opened this page.'
+                   : 'Part of the page did not load. The site may have been updated, or the connection dropped.'}</p>
+      <button class="btn" onclick={() => location.reload()}>Reload</button>
+    </div>
+  {/if}
   {#if loadError}
     <div class="card panel error">
-      <h2>Data not found</h2>
-      <p>{loadError}</p>
-      <p class="muted">Generate it with <code>pixi run build-data</code>, which writes <code>site/public/data/</code>.</p>
+      {@render loadFailed('The data', loadError, loadBase)}
+      {#if import.meta.env.DEV}
+        <p class="muted">Generate it with <code>pixi run build-data</code>, which writes <code>site/public/data/</code>.</p>
+      {/if}
     </div>
   {:else if !comp}
     <p class="empty">Loading…</p>
@@ -883,6 +931,9 @@
   .studies .bar span { display: block; height: 8px; border-radius: 4px; background: var(--c-tcga); min-width: 2px; }
   .studies .num { text-align: right; width: 56px; padding-left: 8px; }
 
+  .load-failed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 10px 0;
+    padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--c-conf); }
+  .load-failed p { margin: 0; flex: 1 1 240px; overflow-wrap: anywhere; }
   .stale { color: var(--ink); font-weight: 600; border-left: 3px solid var(--c-conf); padding-left: 10px; }
   .variant { margin: 12px 0 8px; padding: 14px 16px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); }
 
