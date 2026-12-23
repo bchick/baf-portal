@@ -41,6 +41,8 @@ export async function refs() { const l = await latest(); return json(l.path + 'r
 export async function cohorts() { const l = await latest(); return json(l.odbl + 'cohorts.json'); }
 export async function gene(sym) { const l = await latest(); return json(l.path + sym + '.json'); }
 export async function geneDetails(sym) { const l = await latest(); return json(l.path + sym + '.details.json'); }
+export async function searchIndex() { const l = await latest(); return json(l.path + 'search.json'); }
+export async function searchTcga() { const l = await latest(); return json(l.odbl + 'search.tcga.json'); }
 export async function geneRefs(sym) { const l = await latest(); return json(l.path + sym + '.refs.json'); }
 export async function tcga(sym) { const l = await latest(); return json(l.odbl + sym + '.tcga.json'); }
 

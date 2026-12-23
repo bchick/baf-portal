@@ -1,7 +1,7 @@
 // Screenshot key routes (light/dark, desktop/phone) plus frames through the
 // cartoon -> subunit transition.  Needs `npm run preview` on :4173.
 //   npm run shots -- [outDir]      (default ../docs/screenshots)
-//   PART=routes|cartoons|fps|errors|keys|phone|pin|t1|t2|t3|t4|t5 runs one independent part, so the parts
+//   PART=routes|cartoons|fps|errors|keys|phone|pin|search|t1|t2|t3|t4|t5 runs one independent part, so the parts
 //   can run side by side; unset runs them all. JOBS=n loads n routes at a time.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
@@ -245,6 +245,50 @@ if (part('pin')) await Promise.all([
   } catch (e) { why.push(e.message.split('\n')[0]); }
   if (why.length) bad++;
   console.log(name.padEnd(16), why.join(' | ') || 'ok');
+  await ctx.close();
+}));
+
+// Search: opens from the button and both shortcuts, runs from the keyboard, fits a
+// phone, and still finds subunits when the indexes fail.
+if (part('search')) await Promise.all([1400, 390, 'offline'].map(async (w) => {
+  const ctx = await browser.newContext({ viewport: { width: +w || 1400, height: 850 }, reducedMotion: 'reduce', hasTouch: w === 390, isMobile: w === 390 });
+  const p = await ctx.newPage(), why = [], got = [];
+  p.on('pageerror', (e) => why.push(e.message));
+  p.on('request', (r) => r.url().includes('/search.') && got.push(r.url()));
+  if (w === 'offline') await p.route('**/search.*json', (r) => r.abort());
+  const box = p.getByRole('combobox'), opts = p.getByRole('option'), is = (x, what) => x || why.push(what);
+  try {
+    await p.goto(BASE + '#/cBAF');
+    await p.getByRole('button', { name: 'Search', exact: true }).click();
+    await box.waitFor();
+    if (w === 'offline') {
+      await p.getByRole('alert').waitFor();
+      await box.fill('BRG1');
+      is(/SMARCA4/.test(await opts.first().innerText()), 'no subunit without the indexes');
+    } else {
+      const top = async (q, re, sel = opts.first()) => { await box.fill(q); await sel.waitFor(); is(re.test(await sel.innerText()), `${q}: ${await sel.innerText()}`); };
+      await top('BRG1', /SMARCA4/); await top('INI1', /SMARCB1/); await top('GLTSCR1', /BICRA/);
+      await box.fill('Coffin-Siris'); await p.getByText('Coffin-Siris syndrome', { exact: true }).waitFor({ timeout: 20000 });
+      await p.screenshot({ path: `${OUT}/search-${w}.png` });
+      await top('SMARCA4 R1192H', /p\.Arg1192His/);
+      is(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'overflow');
+      await box.press('Enter');
+      await p.waitForFunction(() => location.hash.startsWith('#/cBAF/SMARCA4/p.Arg1192His'));
+      is(!(await box.count()), 'still open after Enter');
+      is(got.length === 2, `${got.length} index requests`);
+      for (const k of ['/', 'Control+k']) {
+        const before = await p.evaluate(() => location.hash);
+        await p.keyboard.press(k); await box.waitFor();
+        is((await box.inputValue()) === '', `${k} typed into the box`);
+        await box.fill('SMARC'); await box.press('ArrowDown');
+        is((await opts.nth(1).getAttribute('aria-selected')) === 'true', 'arrow key');
+        await p.keyboard.press('Escape'); await box.waitFor({ state: 'detached' });
+        is((await p.evaluate(() => location.hash)) === before, 'Esc also left the page');
+      }
+    }
+  } catch (e) { why.push(e.message.split('\n')[0]); }
+  if (why.length) bad++;
+  console.log(`search-${w}`.padEnd(16), why.join(' | ') || 'ok');
   await ctx.close();
 }));
 

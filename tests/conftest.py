@@ -67,4 +67,6 @@ def built():
         def genes(self): return list(self.manifest()["genes"])
         path = root
 
+    Built.odbl = odbl
+
     return Built()

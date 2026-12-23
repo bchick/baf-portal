@@ -28,6 +28,7 @@
   import { locateResidue, residueName } from './lib/residue.js';
   import { indexVariants, inflate, withDetails, numberingNote, linkParts, resolveVariant } from './lib/variants.js';
   import CitationsSheet from './lib/CitationsSheet.svelte';
+  import SearchSheet from './lib/SearchSheet.svelte';
   import { device, rich, reduceMotion } from './lib/device.svelte.js';
   import About from './lib/About.svelte';
 
@@ -217,7 +218,23 @@
     return groups;
   }
 
+  // ---- search ---------------------------------------------------------------------
+  let searching = $state(false);
+  let searchBtn = $state();
+  function closeSearch() { searching = false; searchBtn?.focus({ preventScroll: true }); }
+  // A subunit opens in the complex on screen when it belongs there, else in the first that has it.
+  function pageOf(s) {
+    const id = [stageId, ...TABS].find((t) => slotFor(comp.complexes[t], s));
+    return id ? [id, s] : ['gene', s];
+  }
+
   function onkey(e) {
+    if (searching) { if (e.key === 'Escape') closeSearch(); return; }
+    if (comp && !suggest.open && !citeFor && !e.altKey
+        && ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))
+            || (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea, select')))) {
+      e.preventDefault(); searching = true; return;
+    }
     // An open sheet takes the keyboard: Esc closes it and leaves the page alone.
     if (suggest.open) { if (e.key === 'Escape') closeSuggest(); return; }
     if (citeFor) { if (e.key === 'Escape') citeFor = null; return; }
@@ -653,6 +670,8 @@
                   {refs} onclose={() => (citeFor = null)} />
 {/if}
 
+{#if searching}<SearchSheet {comp} {pageOf} onclose={closeSearch} />{/if}
+
 <header class="top">
   <a class="brand" href="#/">
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
@@ -669,6 +688,11 @@
     <a href={href('about')} class="tab" aria-current={view.kind === 'about' ? 'page' : undefined}
        title="Data sources, filters, evidence tiers and how to cite">About</a>
   </nav>
+  <button class="btn search" bind:this={searchBtn} onclick={() => (searching = true)} disabled={!comp} aria-haspopup="dialog"
+          title="Search (/ or Ctrl+K)">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M10.6 10.6 14 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+    Search
+  </button>
   <button class="btn theme" onclick={() => (theme = THEMES[(THEMES.indexOf(theme) + 1) % 3])}
           aria-label="Colour theme: {theme}. Change.">
     {theme === 'dark' ? '☾' : theme === 'light' ? '☀' : '◐'} <span class="theme-name">{theme}</span>
@@ -826,7 +850,7 @@
     .top { gap: 10px 14px; }
     nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; }
     .tab { white-space: nowrap; }
-    .theme { margin-left: auto; }
+    .search { margin-left: auto; }
     .theme-name { display: none; }
   }
   .theme-name { font-size: 12px; color: var(--ink-3); text-transform: capitalize; }

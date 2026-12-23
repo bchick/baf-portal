@@ -26,6 +26,7 @@ from . import fetch_litvar as litvar
 from . import fetch_uniprot as uniprot
 from . import project_coords as pc
 from . import refs as refs_mod
+from . import search
 from .common import CURATED, GENES, ROOT, SITE_DATA, write_json
 from .filters import drop_blocked, strip_omim
 
@@ -421,6 +422,7 @@ def main() -> int:
     genes_meta = {}
     cohort_all = {}
     gene_pmids = {}
+    searchable = {}
     # bulk sources are filtered for every curated subunit, so Phase 1 genes
     # reuse the same cached extracts
     subunits = {s["symbol"] for s in comp["subunits"]}
@@ -431,6 +433,7 @@ def main() -> int:
     for gene, acc in GENES.items():
         gj, oj, pm, cohort = build_gene(gene, acc, version, report, lit[gene], civ[gene])
         gene_pmids[gene] = pm
+        searchable[gene] = (gj, oj)
         cohort_all.update(cohort)
         core, details = split_gene(gj)
         write_json(out / f"{gene}.json", core)
@@ -438,6 +441,9 @@ def main() -> int:
         write_json(odbl / f"{gene}.tcga.json", oj)
         genes_meta[gene] = {"uniprot": acc, "variants": len(gj["variants"]), "stats": gj["stats"]}
         print(f"[{gene}] {len(gj['variants'])} variants; TCGA {oj['k']}/{oj['n']}; {gj['stats'] | oj['stats']}", flush=True)
+    open_index, tcga_index = search.build(searchable, class_code)
+    write_json(out / "search.json", open_index)
+    write_json(odbl / "search.tcga.json", tcga_index)
     for s in cohort_all.values():
         all_pmids.update(s["pmids"])
     # refs.json (loaded up front) holds composition + cohort papers; variant-level
